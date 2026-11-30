@@ -3,15 +3,53 @@
 // API: getSheetData(Data_Project, Data_Timeline), saveTimelineBatch. Modalnya dibuat oleh injectModalTimeline().
 // =========================================================================
 const legendDataTimeline = [
-    { code: 1, label: 'Survey ulang', bgClass: 'bg-yellow-300', textClass: 'text-black' },
-    { code: 2, label: 'Meeting', bgClass: 'bg-emerald-800', textClass: 'text-white' },
+    { code: 1, label: 'Survey Ulang', bgClass: 'bg-yellow-300', textClass: 'text-black' },
+    { code: 2, label: 'Meeting Design', bgClass: 'bg-emerald-800', textClass: 'text-white' },
     { code: 3, label: 'Belanja', bgClass: 'bg-slate-800', textClass: 'text-white' },
-    { code: 4, label: 'Produksi', bgClass: 'bg-red-600', textClass: 'text-white' },
-    { code: 5, label: 'QC', bgClass: 'bg-teal-700', textClass: 'text-white' },
-    { code: 6, label: 'Instalasi', bgClass: 'bg-green-600', textClass: 'text-white' },
-    { code: 7, label: 'Sipil', bgClass: 'bg-orange-500', textClass: 'text-white' }, 
-    { code: 8, label: 'Selesai', bgClass: 'bg-lime-400', textClass: 'text-black' } 
+    { code: 4, label: 'Pemotongan', bgClass: 'bg-red-800', textClass: 'text-white' },
+    { code: 5, label: 'Perakitan', bgClass: 'bg-red-600', textClass: 'text-white' },
+    { code: 6, label: 'QC 1', bgClass: 'bg-teal-700', textClass: 'text-white' },
+    { code: 7, label: 'Finishing', bgClass: 'bg-fuchsia-600', textClass: 'text-white' },
+    { code: 8, label: 'QC 2', bgClass: 'bg-cyan-700', textClass: 'text-white' },
+    { code: 9, label: 'Packing', bgClass: 'bg-indigo-600', textClass: 'text-white' },
+    { code: 10, label: 'Instalasi', bgClass: 'bg-green-600', textClass: 'text-white' },
+    { code: 11, label: 'Sipil', bgClass: 'bg-orange-500', textClass: 'text-white' },
+    { code: 12, label: 'Selesai', bgClass: 'bg-lime-400', textClass: 'text-black' }
 ];
+const KODE_PACKING_TL = 9;   // target Reminder dihitung dari akhir tahap Packing
+
+// ---------- tanggal (memakai tanggal LOKAL, bukan UTC, supaya "hari ini" benar di pagi hari WIB) ----------
+const _p2Tl = n => String(n).padStart(2, '0');
+const hariIniLokalTl = () => { const d = new Date(); return `${d.getFullYear()}-${_p2Tl(d.getMonth() + 1)}-${_p2Tl(d.getDate())}`; };
+const _msTl = s => { const [y, m, d] = String(s).split('T')[0].split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const selisihHariTl = (a, b) => Math.round((_msTl(b) - _msTl(a)) / 86400000);
+const fmtTglTl = s => { const [y, m, d] = String(s).split('T')[0].split('-'); return `${d}/${m}/${y.slice(2)}`; };
+const escTl = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Rangkum timeline satu project per tahap: { kode: { mulai, selesai, hari } } (hari = jumlah tanggal yang diisi, termasuk hari mulai & selesai)
+function ringkasTahapanTl(projTimeline) {
+    const out = {};
+    projTimeline.forEach(t => {
+        if (!t.Tanggal_Mulai) return;
+        const kode = parseInt(t.Kode_Tahapan), mulai = String(t.Tanggal_Mulai).split('T')[0], selesai = String(t.Tanggal_Selesai || t.Tanggal_Mulai).split('T')[0];
+        const hari = Math.max(1, selisihHariTl(mulai, selesai) + 1), o = out[kode];
+        if (!o) out[kode] = { mulai, selesai, hari }; else { o.hari += hari; if (mulai < o.mulai) o.mulai = mulai; if (selesai > o.selesai) o.selesai = selesai; }
+    });
+    return out;
+}
+
+// Reminder: sisa hari menuju target Packing (tanggal terakhir tahap Packing yang diisi).
+function reminderPackingTl(item, ringkas, hariIni) {
+    if (item.Status === 'Selesai') return { teks: '', sub: '', kelas: '' };
+    const pk = ringkas[KODE_PACKING_TL];
+    if (!pk) return { teks: '-', sub: 'Packing belum dijadwalkan', kelas: 'text-gray-400' };
+    const sisa = selisihHariTl(hariIni, pk.selesai), sub = 'Target ' + fmtTglTl(pk.selesai);
+    if (sisa > 0) return { teks: `${sisa} hari lagi`, sub, kelas: sisa <= 3 ? 'text-orange-600 font-bold' : 'text-gray-800 font-semibold' };
+    if (sisa === 0) return { teks: 'Hari ini', sub, kelas: 'text-orange-600 font-bold' };
+    // target sudah lewat: bila tahap sesudah Packing (Instalasi dst.) sudah dimulai berarti Packing terlewati sesuai rencana
+    const lanjut = Object.keys(ringkas).some(k => parseInt(k) > KODE_PACKING_TL && ringkas[k].mulai <= hariIni);
+    return lanjut ? { teks: 'Packing selesai', sub, kelas: 'text-green-700 font-semibold' } : { teks: `Terlambat ${-sisa} hari`, sub, kelas: 'text-red-600 font-bold' };
+}
 
 let rawTimelineData = [];
 
@@ -55,7 +93,7 @@ async function renderMenuTimeline() {
         </div>`;
         
         document.getElementById('main-content').innerHTML = html;
-        injectModalTimeline(); 
+        injectModalTimeline(); injectModalDetailTimeline();
         renderLegendTimeline();
 
         const today = new Date();
@@ -103,7 +141,7 @@ function renderTableTimeline(pertahankanPosisi) {
     const tglMulaiStr = document.getElementById('filter-start').value, tglSelesaiStr = document.getElementById('filter-end').value;
     if(!tglMulaiStr || !tglSelesaiStr) return alert("Pilih rentang tanggal terlebih dahulu!");
 
-    const startDate = new Date(tglMulaiStr), endDate = new Date(tglSelesaiStr), targetDateStr = new Date().toISOString().split('T')[0];
+    const startDate = new Date(tglMulaiStr), endDate = new Date(tglSelesaiStr), targetDateStr = hariIniLokalTl();
     const timelineDates = [], monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
     
     let curr = new Date(startDate);
@@ -122,7 +160,7 @@ function renderTableTimeline(pertahankanPosisi) {
         if (index === timelineDates.length - 1) monthHeadersHtml += `<th colspan="${monthColspan}" class="px-2 py-1.5 text-center border-r border-b border-gray-400 font-bold bg-teal-600 text-white shadow-bottom sticky-header-top">${monthNames[currentMonth]} ${currentYear}</th>`;
     });
 
-    let headerRow1 = `<tr class="bg-teal-600 text-white text-[10px] uppercase tracking-wide"><th colspan="4" class="px-4 py-2 text-center border-r-2 border-b border-gray-400 sticky-corner bg-teal-700 z-40 shadow-right shadow-bottom">DATA PROJECT</th>${monthHeadersHtml}</tr>`;
+    let headerRow1 = `<tr class="bg-teal-600 text-white text-[10px] uppercase tracking-wide"><th colspan="5" class="px-4 py-2 text-center border-r-2 border-b border-gray-400 sticky-corner bg-teal-700 z-40 shadow-right shadow-bottom">DATA PROJECT</th>${monthHeadersHtml}</tr>`;
     
     let dateHeadersHtml = '';
     timelineDates.forEach(date => {
@@ -135,7 +173,8 @@ function renderTableTimeline(pertahankanPosisi) {
         <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200">Aksi</th>
         <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200" style="left:50px;">PIC Klien</th>
         <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200" style="left:150px;">Nama Project</th>
-        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom shadow-right bg-gray-200 border-r-2 border-gray-400 text-center" style="left:270px; width:85px;">Status</th>
+        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200 text-center" style="left:270px; width:85px;">Status</th>
+        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom shadow-right bg-gray-200 border-r-2 border-gray-400 text-center" style="left:355px; width:95px;">Reminder</th>
         ${dateHeadersHtml}</tr>`;
     
     document.getElementById('table-head').innerHTML = headerRow1 + headerRow2;
@@ -144,7 +183,7 @@ function renderTableTimeline(pertahankanPosisi) {
     const activeProjects = currentProjectData.filter(p => p.Status !== 'Draft' && p.Status !== 'Batal');
 
     if(activeProjects.length === 0) {
-        bodyHtml = `<tr><td colspan="${4 + timelineDates.length}" class="p-6 text-center text-gray-500 italic">Belum ada project aktif untuk ditampilkan.</td></tr>`;
+        bodyHtml = `<tr><td colspan="${5 + timelineDates.length}" class="p-6 text-center text-gray-500 italic">Belum ada project aktif untuk ditampilkan.</td></tr>`;
     } else {
         activeProjects.forEach(item => {
             const projTimeline = rawTimelineData.filter(t => t.Project_ID === item.Project_ID);
@@ -198,16 +237,18 @@ function renderTableTimeline(pertahankanPosisi) {
                 if(sc) {
                     const l = legendDataTimeline.find(x => x.code === sc.code);
                     cClasses += l ? ` ${l.bgClass} ${l.textClass}` : '';
-                    content = sc.showNumber ? date.getDate() : (sc.code===1 ? '<span class="text-yellow-600/70">-</span>' : (sc.code===6 ? '<span class="text-green-900/40">-</span>' : ''));
+                    content = sc.showNumber ? date.getDate() : (sc.code===1 ? '<span class="text-yellow-600/70">-</span>' : (sc.code===10 ? '<span class="text-green-900/40">-</span>' : ''));
                 }
                 tCells += `<td class="${cClasses}">${content}</td>`;
             });
 
+            const rm = reminderPackingTl(item, ringkasTahapanTl(projTimeline), targetDateStr);
             bodyHtml += `<tr class="hover:bg-blue-50 text-[11px] bg-white transition-colors">
-                <td class="px-2 py-1 text-center sticky-col-left bg-inherit"><button onclick="bukaModalTimeline('${item.Project_ID}')" class="bg-yellow-400 hover:bg-yellow-500 text-black px-2 py-1 rounded shadow text-[10px] font-bold"><i class="fas fa-edit"></i> Edit</button></td>
-                <td class="px-2 py-1 font-bold sticky-col-left bg-inherit text-indigo-800" style="left:50px; min-width:100px;">${item.Nama_PIC_Klien || '-'}</td>
-                <td class="px-2 py-1 sticky-col-left bg-inherit" style="left:150px; min-width:120px; white-space:normal; line-height:1.2;">${item.Nama_Project || '-'}</td>
-                <td class="px-1 py-1 text-center font-bold sticky-col-left z-10 shadow-right border-r-2 border-gray-400 ${currentStageColor} text-[10px] leading-tight" style="left:270px; width:85px; white-space:normal;">${currentStageLabel}</td>
+                <td class="px-2 py-1 text-center sticky-col-left bg-inherit"><button onclick="bukaModalTimeline('${escTl(item.Project_ID)}')" class="bg-yellow-400 hover:bg-yellow-500 text-black px-2 py-1 rounded shadow text-[10px] font-bold"><i class="fas fa-edit"></i> Edit</button></td>
+                <td class="px-2 py-1 font-bold sticky-col-left bg-inherit text-indigo-800 cursor-pointer hover:underline nama-detail-tl" title="Klik untuk melihat rincian hari tiap tahap" onclick="bukaDetailTahapan('${escTl(item.Project_ID)}')" style="left:50px; min-width:100px;">${escTl(item.Nama_PIC_Klien || '-')}</td>
+                <td class="px-2 py-1 sticky-col-left bg-inherit cursor-pointer hover:underline nama-detail-tl" title="Klik untuk melihat rincian hari tiap tahap" onclick="bukaDetailTahapan('${escTl(item.Project_ID)}')" style="left:150px; min-width:120px; white-space:normal; line-height:1.2;">${escTl(item.Nama_Project || '-')}</td>
+                <td class="px-1 py-1 text-center font-bold sticky-col-left z-10 ${currentStageColor} text-[10px] leading-tight" style="left:270px; width:85px; white-space:normal;">${escTl(currentStageLabel)}</td>
+                <td class="px-1 py-1 text-center sticky-col-left z-10 shadow-right border-r-2 border-gray-400 bg-inherit text-[10px] leading-tight kolom-reminder" style="left:355px; width:95px; white-space:normal;"><div class="${rm.kelas}">${rm.teks}</div><div class="text-[9px] text-gray-400 font-normal">${rm.sub}</div></td>
                 ${tCells}
             </tr>`;
         });
@@ -288,4 +329,43 @@ async function simpanTimeline() {
         if(timeRes.success) { rawTimelineData = timeRes.data; renderTableTimeline(); }
         hideLoading();
     } else { hideLoading(); alert("Gagal menyimpan Timeline: " + res.message); }
+}
+
+// ---------- Rincian hari per tahap (klik nama project) ----------
+function injectModalDetailTimeline() {
+    if (document.getElementById('modal-timeline-detail')) return;
+    document.body.insertAdjacentHTML('beforeend', `
+    <div id="modal-timeline-detail" class="fixed inset-0 bg-black bg-opacity-50 hidden justify-center items-center z-[100] no-print">
+        <div class="bg-white p-6 rounded-lg shadow-lg w-full max-w-lg relative max-h-[90vh] flex flex-col">
+            <h3 class="text-lg font-bold text-gray-800 mb-1 border-b pb-2"><i class="fas fa-stopwatch text-teal-600 mr-2"></i> Rincian Tahapan</h3>
+            <div class="text-sm font-bold text-indigo-700 mb-3" id="detail-tl-nama"></div>
+            <div class="flex-1 overflow-y-auto pr-1" id="detail-tl-isi"></div>
+            <div class="flex justify-end border-t pt-3 mt-3"><button onclick="document.getElementById('modal-timeline-detail').style.display='none'" class="bg-gray-400 hover:bg-gray-500 text-white px-5 py-2 rounded shadow">Tutup</button></div>
+        </div>
+    </div>`);
+}
+
+function bukaDetailTahapan(pId) {
+    const proj = currentProjectData.find(p => p.Project_ID === pId); if (!proj) return;
+    const hariIni = hariIniLokalTl(), ringkas = ringkasTahapanTl(rawTimelineData.filter(t => t.Project_ID === pId)), rm = reminderPackingTl(proj, ringkas, hariIni);
+    let totalHari = 0, awal = '', akhir = '';
+    const baris = legendDataTimeline.map(l => {
+        const r = ringkas[l.code];
+        const lencana = `<span class="inline-flex w-6 h-6 items-center justify-center rounded text-[11px] font-bold ${l.bgClass} ${l.textClass}">${l.code}</span>`;
+        if (!r) return `<tr class="border-b text-gray-400"><td class="p-2">${lencana}</td><td class="p-2">${escTl(l.label)}</td><td class="p-2 text-xs">belum diisi</td><td class="p-2 text-right">-</td><td class="p-2"></td></tr>`;
+        totalHari += r.hari; if (!awal || r.mulai < awal) awal = r.mulai; if (!akhir || r.selesai > akhir) akhir = r.selesai;
+        let st = '<span class="text-gray-500">Terjadwal</span>';
+        if (r.selesai < hariIni) st = '<span class="text-green-700 font-semibold">Selesai</span>';
+        else if (r.mulai <= hariIni) st = `<span class="text-red-600 font-semibold">Berjalan (hari ke-${selisihHariTl(r.mulai, hariIni) + 1})</span>`;
+        return `<tr class="border-b"><td class="p-2">${lencana}</td><td class="p-2 font-semibold text-gray-700">${escTl(l.label)}</td><td class="p-2 text-xs text-gray-600">${fmtTglTl(r.mulai)} - ${fmtTglTl(r.selesai)}</td><td class="p-2 text-right font-bold hari-tahap">${r.hari} hari</td><td class="p-2 text-xs">${st}</td></tr>`;
+    }).join('');
+    const span = awal ? selisihHariTl(awal, akhir) + 1 : 0;
+    document.getElementById('detail-tl-nama').innerText = `${proj.Nama_PIC_Klien || ''} - ${proj.Nama_Project || ''}`;
+    document.getElementById('detail-tl-isi').innerHTML = `
+        <div class="bg-indigo-50 border border-indigo-200 rounded p-2 mb-3 text-sm flex justify-between items-center"><span class="text-gray-600">Target Packing${ringkas[KODE_PACKING_TL] ? ' (' + fmtTglTl(ringkas[KODE_PACKING_TL].selesai) + ')' : ''}</span><span class="font-bold ${rm.kelas}" id="detail-tl-reminder">${rm.teks || (proj.Status === 'Selesai' ? 'Project selesai' : '-')}</span></div>
+        <table class="w-full text-sm"><thead><tr class="bg-gray-100 text-xs text-gray-500 uppercase text-left"><th class="p-2 w-10"></th><th class="p-2">Tahap</th><th class="p-2">Tanggal</th><th class="p-2 text-right">Lama</th><th class="p-2">Status</th></tr></thead><tbody>${baris}</tbody>
+        <tfoot><tr class="bg-gray-50 font-bold"><td class="p-2" colspan="3">Total hari yang dijadwalkan</td><td class="p-2 text-right" id="detail-tl-total">${totalHari} hari</td><td></td></tr>
+        ${awal ? `<tr class="text-xs text-gray-500"><td class="p-2" colspan="5">Dari ${fmtTglTl(awal)} sampai ${fmtTglTl(akhir)}: ${span} hari kalender${span !== totalHari ? ' (ada tahap yang berjalan bersamaan atau jeda antar tahap)' : ''}.</td></tr>` : ''}</tfoot></table>
+        <p class="text-[11px] text-gray-400 italic mt-2">Lama dihitung dari tanggal mulai dan selesai yang diisi pada Edit Timeline (hari mulai dan hari selesai ikut dihitung).</p>`;
+    document.getElementById('modal-timeline-detail').style.display = 'flex';
 }
