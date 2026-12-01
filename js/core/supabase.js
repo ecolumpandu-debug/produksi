@@ -8,7 +8,7 @@ const SB_TABEL = {
     Master_Supplier:    { pk: 'Supplier_ID', kolom: ['Supplier_ID', 'Nama_Supplier', 'Telepon', 'Alamat'] },
     Master_Material:    { pk: 'Material_ID', kolom: ['Material_ID', 'Nama_Item', 'Satuan_Standar', 'Harga_Estimasi', 'Supplier'], angka: ['Harga_Estimasi'] },
     Master_Jasa:        { pk: 'Jasa_ID', kolom: ['Jasa_ID', 'Kategori', 'Nama_Jasa', 'Satuan_Standar', 'Tarif_Tanpa_Alat', 'Tarif_Dengan_Alat'], angka: ['Tarif_Tanpa_Alat', 'Tarif_Dengan_Alat'] },
-    Data_Project:       { pk: 'Project_ID', kolom: ['Project_ID', 'Brand', 'Nama_PIC_Klien', 'Kontak_Klien', 'Nama_Project', 'Alamat_Project', 'Tanggal_Mulai', 'Tanggal_Target', 'Status'] },
+    Data_Project:       { pk: 'Project_ID', kolom: ['Project_ID', 'Brand', 'Nama_PIC_Klien', 'Kontak_Klien', 'Nama_Project', 'Alamat_Project', 'Tanggal_Mulai', 'Tanggal_Target', 'Status', 'PIC_ID'] },
     Data_RAP_Tambahan:  { pk: 'ID_Tambahan', kolom: ['ID_Tambahan', 'Project_ID', 'Nama_Item', 'Satuan', 'Harga_Satuan', 'Qty', 'Total_Harga'], angka: ['Harga_Satuan', 'Qty', 'Total_Harga'] },
     Data_RAP_Awal:      { pk: 'ID_RAP', kolom: ['ID_RAP', 'Project_ID', 'Kategori', 'Nama_Item', 'Satuan', 'Harga_Satuan', 'Qty', 'Total_Harga'], angka: ['Harga_Satuan', 'Qty', 'Total_Harga'] },
     Data_RAP_Final:     { pk: 'ID_Final', kolom: ['ID_Final', 'Project_ID', 'Kategori', 'Nama_Item', 'Satuan', 'Harga_Satuan', 'Qty', 'Total_Harga'], angka: ['Harga_Satuan', 'Qty', 'Total_Harga'] },
