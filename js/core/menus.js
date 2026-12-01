@@ -22,6 +22,7 @@ const MENUS = {
     Master_Jasa:        { files: ['master'], open: () => renderMenuMaster('Master_Jasa') },
     Master_Operasional: { files: ['master'], open: () => renderMenuMaster('Master_Operasional') },
     Master_Supplier:    { files: ['master'], open: () => renderMenuMaster('Master_Supplier') },
+    Master_PIC:         { files: ['pic'], open: () => renderPic() },
     Backup_Data:        { files: ['backup'], open: () => renderBackup() }
 };
 
