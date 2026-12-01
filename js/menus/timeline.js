@@ -1,6 +1,7 @@
 // =========================================================================
 // MENU TIMELINE PRODUKSI
-// API: getSheetData(Data_Project, Data_Timeline), saveTimelineBatch. Modalnya dibuat oleh injectModalTimeline().
+// API: getSheetData(Data_Project, Data_Timeline), saveTimelineBatch.
+// Cara isi: pilih tahapan di legenda, lalu klik/geser di kotak tanggal baris project (1 kotak = 1 hari). Tersimpan otomatis.
 // =========================================================================
 const legendDataTimeline = [
     { code: 1, label: 'Survey Ulang', bgClass: 'bg-yellow-300', textClass: 'text-black' },
@@ -68,6 +69,7 @@ async function renderMenuTimeline() {
             <div class="w-full 2xl:w-1/2">
                 <h1 class="text-lg font-bold text-teal-700 mb-2 uppercase">A. Keterangan Kode Warna</h1>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-2" id="legend-container"></div>
+                <div class="mt-2 text-xs flex flex-wrap gap-x-3"><span id="info-tl"></span><span id="status-simpan-tl" class="font-bold"></span></div>
             </div>
             <div class="w-full 2xl:w-1/2 flex flex-col sm:flex-row justify-start 2xl:justify-end items-start sm:items-center gap-3">
                 <div class="flex flex-col sm:flex-row gap-2 items-start sm:items-center bg-gray-50 p-2 rounded border w-full sm:w-auto">
@@ -93,8 +95,8 @@ async function renderMenuTimeline() {
         </div>`;
         
         document.getElementById('main-content').innerHTML = html;
-        injectModalTimeline(); injectModalDetailTimeline();
-        renderLegendTimeline();
+        injectModalDetailTimeline();
+        tahapAktifTl = null; renderLegendTimeline();
 
         const today = new Date();
         const start = new Date(today); start.setDate(today.getDate() - 7);
@@ -106,6 +108,7 @@ async function renderMenuTimeline() {
 
         renderTableTimeline();
         pasangScrollTimeline();
+        pasangPaintTimeline();
     } else {
         alert("Gagal memuat data. Pastikan Sheet 'Data_Timeline' sudah dibuat di Google Sheets Anda.");
     }
@@ -128,13 +131,136 @@ function pasangScrollTimeline() {
     });
 }
 
+// ---------- Palet tahapan: pilih tahapan, lalu klik/geser di kotak tanggal ----------
+let tahapAktifTl = null;      // kode tahapan terpilih; 'hapus' = penghapus; null = belum memilih
+let _tlSeret = null;          // sedang klik/geser: { pId, peta, ubah }
+let _tlUjungPasang = false;
+const _tlSimpan = {};         // antrian simpan per project
+
 function renderLegendTimeline() {
-    const container = document.getElementById('legend-container');
+    const container = document.getElementById('legend-container'); if (!container) return;
     let html = '';
     legendDataTimeline.forEach(item => {
-        html += `<div class="flex items-center space-x-1.5 bg-gray-50 border p-1 rounded"><div class="w-5 h-5 flex items-center justify-center rounded font-bold text-[10px] ${item.bgClass} ${item.textClass}">${item.code}</div><span class="text-[11px] text-gray-700 font-medium">${item.label}</span></div>`;
+        const aktif = tahapAktifTl === item.code;
+        html += `<button type="button" data-tahap="${item.code}" onclick="pilihTahapTl(${item.code})" class="flex items-center space-x-1.5 border p-1 rounded text-left hover:bg-gray-100 ${aktif ? 'ring-2 ring-teal-500 bg-teal-50 tahap-aktif' : 'bg-gray-50'}"><div class="w-5 h-5 flex items-center justify-center rounded font-bold text-[10px] ${item.bgClass} ${item.textClass}">${item.code}</div><span class="text-xs font-semibold text-gray-700">${escTl(item.label)}</span></button>`;
     });
+    const hAktif = tahapAktifTl === 'hapus';
+    html += `<button type="button" data-tahap="hapus" onclick="pilihTahapTl('hapus')" class="flex items-center space-x-1.5 border p-1 rounded text-left hover:bg-red-50 border-red-300 ${hAktif ? 'ring-2 ring-red-500 bg-red-50 tahap-aktif' : 'bg-white'}"><div class="w-5 h-5 flex items-center justify-center rounded text-[10px] bg-red-100 text-red-600"><i class="fas fa-eraser"></i></div><span class="text-xs font-semibold text-red-600">Hapus warna</span></button>`;
     container.innerHTML = html;
+    isiInfoTl();
+}
+
+function isiInfoTl(peringatan) {
+    const el = document.getElementById('info-tl'); if (!el) return;
+    const l = legendDataTimeline.find(x => x.code === tahapAktifTl);
+    el.className = peringatan ? 'text-orange-600 font-semibold' : 'text-gray-600';
+    el.innerHTML = peringatan ? 'Pilih tahapan (atau Hapus warna) dulu di atas, lalu klik kotak tanggal.'
+        : tahapAktifTl === 'hapus' ? '<b>Mode Hapus:</b> klik atau geser pada kotak berwarna untuk mengosongkannya.'
+        : l ? `Tahapan aktif: <b>${escTl(l.label)}</b>. Klik atau geser di kotak tanggal baris project. Klik tahapan lagi untuk berhenti.`
+        : 'Cara isi: pilih tahapan di atas, lalu klik atau geser di kotak tanggal pada baris project (1 kotak = 1 hari). Tersimpan otomatis.';
+    const tb = document.getElementById('table-body');
+    if (tb) { tb.style.cursor = tahapAktifTl === null ? '' : 'crosshair'; tb.style.userSelect = tahapAktifTl === null ? '' : 'none'; }
+}
+
+function pilihTahapTl(kode) { tahapAktifTl = (tahapAktifTl === kode) ? null : kode; renderLegendTimeline(); }
+
+function setStatusSimpanTl(teks, galat) {
+    const el = document.getElementById('status-simpan-tl'); if (!el) return;
+    el.textContent = teks; el.className = 'font-bold ' + (galat ? 'text-red-600' : teks === 'Tersimpan' ? 'text-green-600' : 'text-gray-500');
+}
+
+// Jadwal satu project <-> peta hari { 'YYYY-MM-DD': kode }. Kotak bersebelahan dengan tahapan sama digabung jadi satu baris.
+function petaHariTl(pId) {
+    const peta = {};
+    rawTimelineData.filter(t => t.Project_ID === pId && t.Tanggal_Mulai).forEach(t => {
+        const a = _msTl(t.Tanggal_Mulai), b = _msTl(t.Tanggal_Selesai || t.Tanggal_Mulai), kode = parseInt(t.Kode_Tahapan);
+        if (isNaN(a) || isNaN(b)) return;
+        for (let m = a; m <= b; m += 86400000) peta[new Date(m).toISOString().slice(0, 10)] = kode;
+    });
+    return peta;
+}
+function barisDariPetaTl(pId, peta) {
+    const rows = []; let cur = null;
+    Object.keys(peta).sort().forEach(d => {
+        const k = peta[d];
+        if (cur && cur.kode === k && selisihHariTl(cur.selesai, d) === 1) cur.selesai = d; else { cur = { kode: k, mulai: d, selesai: d }; rows.push(cur); }
+    });
+    const ts = Date.now();
+    return rows.map((r, i) => ({ ID_Timeline: `TML-${pId}-${r.kode}-${ts}-${i}`, Project_ID: pId, Kode_Tahapan: r.kode, Tanggal_Mulai: r.mulai, Tanggal_Selesai: r.selesai }));
+}
+function terapkanPetaTl(pId, peta) {
+    rawTimelineData = rawTimelineData.filter(t => t.Project_ID !== pId).concat(barisDariPetaTl(pId, peta));
+    jadwalkanSimpanTl(pId);
+}
+
+// Simpan otomatis: ditunda sebentar supaya geseran banyak kotak jadi satu simpanan; simpanan per project tidak pernah tumpang tindih.
+function jadwalkanSimpanTl(pId) {
+    const s = _tlSimpan[pId] || (_tlSimpan[pId] = { timer: null, jalan: false, ulang: false });
+    clearTimeout(s.timer); setStatusSimpanTl('Menyimpan...');
+    s.timer = setTimeout(() => jalankanSimpanTl(pId), 250);
+}
+async function jalankanSimpanTl(pId) {
+    const s = _tlSimpan[pId]; if (s.jalan) { s.ulang = true; return; }
+    s.jalan = true;
+    try {
+        do {
+            s.ulang = false;
+            const rows = rawTimelineData.filter(t => t.Project_ID === pId).map(t => [t.ID_Timeline, pId, t.Kode_Tahapan, t.Tanggal_Mulai, t.Tanggal_Selesai]);
+            let res; try { res = await apiPost({ action: 'saveTimelineBatch', projectId: pId, rows }); } catch (e) { res = { success: false, message: e.message }; }
+            if (!res || !res.success) { await gagalSimpanTl(res && res.message); return; }
+        } while (s.ulang);
+        setStatusSimpanTl('Tersimpan');
+    } finally { s.jalan = false; }
+}
+async function gagalSimpanTl(pesan) {
+    setStatusSimpanTl('Gagal menyimpan', true);
+    alert('Gagal menyimpan timeline: ' + (pesan || 'tidak diketahui') + '\nData dimuat ulang dari server.');
+    const r = await apiGet('getSheetData', '&sheetName=Data_Timeline');
+    if (r && r.success) { rawTimelineData = r.data; renderTableTimeline(true); }
+}
+
+function pasangPaintTimeline() {
+    const body = document.getElementById('table-body'); if (!body) return;
+    body.addEventListener('mousedown', e => {
+        const td = e.target.closest && e.target.closest('td[data-p]'); if (!td || e.button > 0) return;
+        if (tahapAktifTl === null) { isiInfoTl(true); return; }
+        e.preventDefault();
+        _tlSeret = { pId: td.dataset.p, peta: petaHariTl(td.dataset.p), ubah: false };
+        catKotakTl(td);
+    });
+    body.addEventListener('mouseover', e => {
+        if (!_tlSeret) return;
+        const td = e.target.closest && e.target.closest('td[data-p]');
+        if (td && td.dataset.p === _tlSeret.pId) catKotakTl(td);
+    });
+    if (!_tlUjungPasang) { _tlUjungPasang = true; document.addEventListener('mouseup', selesaiSeretTl); }
+}
+function catKotakTl(td) {
+    const S = _tlSeret, d = td.dataset.d, k = tahapAktifTl === 'hapus' ? null : tahapAktifTl;
+    if (k === null) { if (!(d in S.peta)) return; delete S.peta[d]; } else { if (S.peta[d] === k) return; S.peta[d] = k; }
+    S.ubah = true;
+    legendDataTimeline.forEach(l => td.classList.remove(l.bgClass, l.textClass));
+    td.textContent = '';
+    if (k !== null) { const l = legendDataTimeline.find(x => x.code === k); td.classList.add(l.bgClass, l.textClass); }
+}
+function selesaiSeretTl() {
+    const S = _tlSeret; if (!S) return; _tlSeret = null; if (!S.ubah) return;
+    terapkanPetaTl(S.pId, S.peta);
+    const c = document.getElementById('table-container'), x = c ? c.scrollLeft : 0, y = c ? c.scrollTop : 0;
+    renderTableTimeline(true); if (c) { c.scrollLeft = x; c.scrollTop = y; }
+    const m = document.getElementById('modal-timeline-detail'); if (m && m.style.display === 'flex' && m.dataset.p === S.pId) bukaDetailTahapan(S.pId);
+}
+
+// Hapus semua kotak satu tahapan pada satu project (tombol tong sampah di rincian)
+function hapusTahapTl(pId, kode) {
+    const l = legendDataTimeline.find(x => x.code === kode), peta = petaHariTl(pId);
+    const n = Object.keys(peta).filter(d => peta[d] === kode).length; if (!n) return;
+    if (!confirm(`Hapus semua warna tahapan "${l ? l.label : kode}" (${n} hari) pada project ini?`)) return;
+    Object.keys(peta).forEach(d => { if (peta[d] === kode) delete peta[d]; });
+    terapkanPetaTl(pId, peta);
+    const c = document.getElementById('table-container'), x = c ? c.scrollLeft : 0;
+    renderTableTimeline(true); if (c) c.scrollLeft = x;
+    bukaDetailTahapan(pId);
 }
 
 function renderTableTimeline(pertahankanPosisi) {
@@ -160,7 +286,7 @@ function renderTableTimeline(pertahankanPosisi) {
         if (index === timelineDates.length - 1) monthHeadersHtml += `<th colspan="${monthColspan}" class="px-2 py-1.5 text-center border-r border-b border-gray-400 font-bold bg-teal-600 text-white shadow-bottom sticky-header-top">${monthNames[currentMonth]} ${currentYear}</th>`;
     });
 
-    let headerRow1 = `<tr class="bg-teal-600 text-white text-[10px] uppercase tracking-wide"><th colspan="5" class="px-4 py-2 text-center border-r-2 border-b border-gray-400 sticky-corner bg-teal-700 z-40 shadow-right shadow-bottom">DATA PROJECT</th>${monthHeadersHtml}</tr>`;
+    let headerRow1 = `<tr class="bg-teal-600 text-white text-[10px] uppercase tracking-wide"><th colspan="4" class="px-4 py-2 text-center border-r-2 border-b border-gray-400 sticky-corner bg-teal-700 z-40 shadow-right shadow-bottom">DATA PROJECT</th>${monthHeadersHtml}</tr>`;
     
     let dateHeadersHtml = '';
     timelineDates.forEach(date => {
@@ -170,11 +296,10 @@ function renderTableTimeline(pertahankanPosisi) {
     });
 
     let headerRow2 = `<tr class="bg-gray-200 text-gray-600 text-[10px] uppercase font-bold sticky-header-top shadow-bottom z-30">
-        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200">Aksi</th>
-        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200" style="left:50px;">PIC Klien</th>
-        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200" style="left:150px;">Nama Project</th>
-        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200 text-center" style="left:270px; width:85px;">Status</th>
-        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom shadow-right bg-gray-200 border-r-2 border-gray-400 text-center" style="left:355px; width:95px;">Reminder</th>
+        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200" style="left:0;">PIC Klien</th>
+        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200" style="left:100px;">Nama Project</th>
+        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200 text-center" style="left:220px; width:85px;">Status</th>
+        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom shadow-right bg-gray-200 border-r-2 border-gray-400 text-center" style="left:305px; width:95px;">Reminder</th>
         ${dateHeadersHtml}</tr>`;
     
     document.getElementById('table-head').innerHTML = headerRow1 + headerRow2;
@@ -183,7 +308,7 @@ function renderTableTimeline(pertahankanPosisi) {
     const activeProjects = currentProjectData.filter(p => p.Status !== 'Draft' && p.Status !== 'Batal');
 
     if(activeProjects.length === 0) {
-        bodyHtml = `<tr><td colspan="${5 + timelineDates.length}" class="p-6 text-center text-gray-500 italic">Belum ada project aktif untuk ditampilkan.</td></tr>`;
+        bodyHtml = `<tr><td colspan="${4 + timelineDates.length}" class="p-6 text-center text-gray-500 italic">Belum ada project aktif untuk ditampilkan.</td></tr>`;
     } else {
         activeProjects.forEach(item => {
             const projTimeline = rawTimelineData.filter(t => t.Project_ID === item.Project_ID);
@@ -239,16 +364,15 @@ function renderTableTimeline(pertahankanPosisi) {
                     cClasses += l ? ` ${l.bgClass} ${l.textClass}` : '';
                     content = sc.showNumber ? date.getDate() : (sc.code===1 ? '<span class="text-yellow-600/70">-</span>' : (sc.code===10 ? '<span class="text-green-900/40">-</span>' : ''));
                 }
-                tCells += `<td class="${cClasses}">${content}</td>`;
+                tCells += `<td class="${cClasses}" data-p="${escTl(item.Project_ID)}" data-d="${dStr}">${content}</td>`;
             });
 
             const rm = reminderPackingTl(item, ringkasTahapanTl(projTimeline), targetDateStr);
             bodyHtml += `<tr class="hover:bg-blue-50 text-[11px] bg-white transition-colors">
-                <td class="px-2 py-1 text-center sticky-col-left bg-inherit"><button onclick="bukaModalTimeline('${escTl(item.Project_ID)}')" class="bg-yellow-400 hover:bg-yellow-500 text-black px-2 py-1 rounded shadow text-[10px] font-bold"><i class="fas fa-edit"></i> Edit</button></td>
-                <td class="px-2 py-1 font-bold sticky-col-left bg-inherit text-indigo-800 cursor-pointer hover:underline nama-detail-tl" title="Klik untuk melihat rincian hari tiap tahap" onclick="bukaDetailTahapan('${escTl(item.Project_ID)}')" style="left:50px; min-width:100px;">${escTl(item.Nama_PIC_Klien || '-')}</td>
-                <td class="px-2 py-1 sticky-col-left bg-inherit cursor-pointer hover:underline nama-detail-tl" title="Klik untuk melihat rincian hari tiap tahap" onclick="bukaDetailTahapan('${escTl(item.Project_ID)}')" style="left:150px; min-width:120px; white-space:normal; line-height:1.2;">${escTl(item.Nama_Project || '-')}</td>
-                <td class="px-1 py-1 text-center font-bold sticky-col-left z-10 ${currentStageColor} text-[10px] leading-tight" style="left:270px; width:85px; white-space:normal;">${escTl(currentStageLabel)}</td>
-                <td class="px-1 py-1 text-center sticky-col-left z-10 shadow-right border-r-2 border-gray-400 bg-inherit text-[10px] leading-tight kolom-reminder" style="left:355px; width:95px; white-space:normal;"><div class="${rm.kelas}">${rm.teks}</div><div class="text-[9px] text-gray-400 font-normal">${rm.sub}</div></td>
+                <td class="px-2 py-1 font-bold sticky-col-left bg-inherit text-indigo-800 cursor-pointer hover:underline nama-detail-tl" title="Klik untuk melihat rincian hari tiap tahap" onclick="bukaDetailTahapan('${escTl(item.Project_ID)}')" style="left:0; min-width:100px;">${escTl(item.Nama_PIC_Klien || '-')}</td>
+                <td class="px-2 py-1 sticky-col-left bg-inherit cursor-pointer hover:underline nama-detail-tl" title="Klik untuk melihat rincian hari tiap tahap" onclick="bukaDetailTahapan('${escTl(item.Project_ID)}')" style="left:100px; min-width:120px; white-space:normal; line-height:1.2;">${escTl(item.Nama_Project || '-')}</td>
+                <td class="px-1 py-1 text-center font-bold sticky-col-left z-10 ${currentStageColor} text-[10px] leading-tight" style="left:220px; width:85px; white-space:normal;">${escTl(currentStageLabel)}</td>
+                <td class="px-1 py-1 text-center sticky-col-left z-10 shadow-right border-r-2 border-gray-400 bg-inherit text-[10px] leading-tight kolom-reminder" style="left:305px; width:95px; white-space:normal;"><div class="${rm.kelas}">${rm.teks}</div><div class="text-[9px] text-gray-400 font-normal">${rm.sub}</div></td>
                 ${tCells}
             </tr>`;
         });
@@ -259,84 +383,12 @@ function renderTableTimeline(pertahankanPosisi) {
     if (!pertahankanPosisi) setTimeout(() => { const tCell = document.querySelector('.today-highlight-header'); if(tCell) document.getElementById('table-container').scrollLeft = tCell.offsetLeft - 300; }, 100);
 }
 
-function injectModalTimeline() {
-    if (document.getElementById('modal-timeline-edit')) return;
-    
-    let rowsHtml = '';
-    legendDataTimeline.forEach(leg => {
-        rowsHtml += `<div class="flex items-center gap-2 mb-2 bg-gray-50 p-2 rounded border border-gray-200">
-            <div class="w-8 h-8 flex items-center justify-center rounded font-bold text-xs ${leg.bgClass} ${leg.textClass} shrink-0">${leg.code}</div>
-            <div class="w-1/3 text-sm font-semibold text-gray-700">${leg.label}</div>
-            <div class="w-1/3"><input type="date" id="tl-start-${leg.code}" class="w-full border p-1.5 rounded text-sm focus:outline-teal-500"></div>
-            <div class="w-1/3"><input type="date" id="tl-end-${leg.code}" class="w-full border p-1.5 rounded text-sm focus:outline-teal-500"></div>
-        </div>`;
-    });
-
-    const modalHtml = `
-    <div id="modal-timeline-edit" class="fixed inset-0 bg-black bg-opacity-50 hidden justify-center items-center z-[100] no-print">
-        <div class="bg-white p-6 rounded-lg shadow-lg w-full max-w-lg relative max-h-[90vh] flex flex-col">
-            <h3 class="text-lg font-bold text-gray-800 mb-2 border-b pb-2"><i class="fas fa-calendar-alt text-teal-600 mr-2"></i> Edit Timeline Tahapan</h3>
-            <div class="text-sm font-bold text-indigo-700 mb-4" id="modal-tl-proj-name"></div>
-            <input type="hidden" id="modal-tl-proj-id">
-            
-            <div class="flex-1 overflow-y-auto pr-2 mb-4">
-                <div class="flex text-xs font-bold text-gray-500 mb-2 px-2"><div class="w-1/3 ml-10">Tahapan</div><div class="w-1/3">Tgl Mulai</div><div class="w-1/3">Tgl Selesai</div></div>
-                ${rowsHtml}
-                <div class="text-[11px] text-gray-500 italic mt-2">* Kosongkan tanggal pada tahapan yang belum/tidak dikerjakan.</div>
-            </div>
-            
-            <div class="flex justify-end gap-2 border-t pt-4">
-                <button onclick="document.getElementById('modal-timeline-edit').style.display='none'" class="bg-gray-400 hover:bg-gray-500 text-white px-4 py-2 rounded shadow">Batal</button>
-                <button onclick="simpanTimeline()" class="bg-teal-600 hover:bg-teal-700 text-white px-6 py-2 rounded shadow font-bold">Simpan Jadwal</button>
-            </div>
-        </div>
-    </div>`;
-    document.body.insertAdjacentHTML('beforeend', modalHtml);
-}
-
-function bukaModalTimeline(pId) {
-    const proj = currentProjectData.find(p => p.Project_ID === pId);
-    document.getElementById('modal-tl-proj-name').innerText = `${proj.Nama_PIC_Klien} - ${proj.Nama_Project}`;
-    document.getElementById('modal-tl-proj-id').value = pId;
-
-    legendDataTimeline.forEach(l => { document.getElementById(`tl-start-${l.code}`).value = ''; document.getElementById(`tl-end-${l.code}`).value = ''; });
-
-    const existing = rawTimelineData.filter(t => t.Project_ID === pId);
-    existing.forEach(t => {
-        if(document.getElementById(`tl-start-${t.Kode_Tahapan}`)) {
-            document.getElementById(`tl-start-${t.Kode_Tahapan}`).value = t.Tanggal_Mulai ? t.Tanggal_Mulai.split('T')[0] : '';
-            document.getElementById(`tl-end-${t.Kode_Tahapan}`).value = t.Tanggal_Selesai ? t.Tanggal_Selesai.split('T')[0] : '';
-        }
-    });
-
-    document.getElementById('modal-timeline-edit').style.display = 'flex';
-}
-
-async function simpanTimeline() {
-    const pId = document.getElementById('modal-tl-proj-id').value;
-    let dataToSave = [];
-    
-    legendDataTimeline.forEach(l => {
-        const tStart = document.getElementById(`tl-start-${l.code}`).value, tEnd = document.getElementById(`tl-end-${l.code}`).value;
-        if(tStart) dataToSave.push(["TML-" + pId + "-" + l.code + "-" + new Date().getTime(), pId, l.code, tStart, tEnd || tStart]); 
-    });
-
-    document.getElementById('modal-timeline-edit').style.display = 'none'; showLoading("Menyimpan Jadwal...");
-    
-    const res = await apiPost({ action: 'saveTimelineBatch', projectId: pId, rows: dataToSave });
-    if(res.success) {
-        const timeRes = await apiGet('getSheetData', '&sheetName=Data_Timeline');
-        if(timeRes.success) { rawTimelineData = timeRes.data; renderTableTimeline(); }
-        hideLoading();
-    } else { hideLoading(); alert("Gagal menyimpan Timeline: " + res.message); }
-}
-
 // ---------- Rincian hari per tahap (klik nama project) ----------
 function injectModalDetailTimeline() {
     if (document.getElementById('modal-timeline-detail')) return;
     document.body.insertAdjacentHTML('beforeend', `
     <div id="modal-timeline-detail" class="fixed inset-0 bg-black bg-opacity-50 hidden justify-center items-center z-[100] no-print">
-        <div class="bg-white p-6 rounded-lg shadow-lg w-full max-w-lg relative max-h-[90vh] flex flex-col">
+        <div class="bg-white p-6 rounded-lg shadow-lg w-full max-w-xl relative max-h-[90vh] flex flex-col">
             <h3 class="text-lg font-bold text-gray-800 mb-1 border-b pb-2"><i class="fas fa-stopwatch text-teal-600 mr-2"></i> Rincian Tahapan</h3>
             <div class="text-sm font-bold text-indigo-700 mb-3" id="detail-tl-nama"></div>
             <div class="flex-1 overflow-y-auto pr-1" id="detail-tl-isi"></div>
@@ -352,20 +404,20 @@ function bukaDetailTahapan(pId) {
     const baris = legendDataTimeline.map(l => {
         const r = ringkas[l.code];
         const lencana = `<span class="inline-flex w-6 h-6 items-center justify-center rounded text-[11px] font-bold ${l.bgClass} ${l.textClass}">${l.code}</span>`;
-        if (!r) return `<tr class="border-b text-gray-400"><td class="p-2">${lencana}</td><td class="p-2">${escTl(l.label)}</td><td class="p-2 text-xs">belum diisi</td><td class="p-2 text-right">-</td><td class="p-2"></td></tr>`;
+        if (!r) return `<tr class="border-b text-gray-400"><td class="p-2">${lencana}</td><td class="p-2">${escTl(l.label)}</td><td class="p-2 text-xs">belum diisi</td><td class="p-2 text-right">-</td><td class="p-2"></td><td class="p-2"></td></tr>`;
         totalHari += r.hari; if (!awal || r.mulai < awal) awal = r.mulai; if (!akhir || r.selesai > akhir) akhir = r.selesai;
         let st = '<span class="text-gray-500">Terjadwal</span>';
         if (r.selesai < hariIni) st = '<span class="text-green-700 font-semibold">Selesai</span>';
         else if (r.mulai <= hariIni) st = `<span class="text-red-600 font-semibold">Berjalan (hari ke-${selisihHariTl(r.mulai, hariIni) + 1})</span>`;
-        return `<tr class="border-b"><td class="p-2">${lencana}</td><td class="p-2 font-semibold text-gray-700">${escTl(l.label)}</td><td class="p-2 text-xs text-gray-600">${fmtTglTl(r.mulai)} - ${fmtTglTl(r.selesai)}</td><td class="p-2 text-right font-bold hari-tahap">${r.hari} hari</td><td class="p-2 text-xs">${st}</td></tr>`;
+        return `<tr class="border-b"><td class="p-2">${lencana}</td><td class="p-2 font-semibold text-gray-700">${escTl(l.label)}</td><td class="p-2 text-xs text-gray-600">${fmtTglTl(r.mulai)} - ${fmtTglTl(r.selesai)}</td><td class="p-2 text-right font-bold hari-tahap">${r.hari} hari</td><td class="p-2 text-xs">${st}</td><td class="p-2 text-right"><button type="button" class="hapus-tahap text-red-500 hover:text-red-700" title="Hapus warna tahapan ini" onclick="hapusTahapTl('${escTl(pId)}', ${l.code})"><i class="fas fa-trash"></i></button></td></tr>`;
     }).join('');
     const span = awal ? selisihHariTl(awal, akhir) + 1 : 0;
     document.getElementById('detail-tl-nama').innerText = `${proj.Nama_PIC_Klien || ''} - ${proj.Nama_Project || ''}`;
     document.getElementById('detail-tl-isi').innerHTML = `
         <div class="bg-indigo-50 border border-indigo-200 rounded p-2 mb-3 text-sm flex justify-between items-center"><span class="text-gray-600">Target Packing${ringkas[KODE_PACKING_TL] ? ' (' + fmtTglTl(ringkas[KODE_PACKING_TL].selesai) + ')' : ''}</span><span class="font-bold ${rm.kelas}" id="detail-tl-reminder">${rm.teks || (proj.Status === 'Selesai' ? 'Project selesai' : '-')}</span></div>
-        <table class="w-full text-sm"><thead><tr class="bg-gray-100 text-xs text-gray-500 uppercase text-left"><th class="p-2 w-10"></th><th class="p-2">Tahap</th><th class="p-2">Tanggal</th><th class="p-2 text-right">Lama</th><th class="p-2">Status</th></tr></thead><tbody>${baris}</tbody>
-        <tfoot><tr class="bg-gray-50 font-bold"><td class="p-2" colspan="3">Total hari yang dijadwalkan</td><td class="p-2 text-right" id="detail-tl-total">${totalHari} hari</td><td></td></tr>
-        ${awal ? `<tr class="text-xs text-gray-500"><td class="p-2" colspan="5">Dari ${fmtTglTl(awal)} sampai ${fmtTglTl(akhir)}: ${span} hari kalender${span !== totalHari ? ' (ada tahap yang berjalan bersamaan atau jeda antar tahap)' : ''}.</td></tr>` : ''}</tfoot></table>
-        <p class="text-[11px] text-gray-400 italic mt-2">Lama dihitung dari tanggal mulai dan selesai yang diisi pada Edit Timeline (hari mulai dan hari selesai ikut dihitung).</p>`;
-    document.getElementById('modal-timeline-detail').style.display = 'flex';
+        <table class="w-full text-sm"><thead><tr class="bg-gray-100 text-xs text-gray-500 uppercase text-left"><th class="p-2 w-10"></th><th class="p-2">Tahap</th><th class="p-2">Tanggal</th><th class="p-2 text-right">Lama</th><th class="p-2">Status</th><th class="p-2"></th></tr></thead><tbody>${baris}</tbody>
+        <tfoot><tr class="bg-gray-50 font-bold"><td class="p-2" colspan="3">Total hari yang dijadwalkan</td><td class="p-2 text-right" id="detail-tl-total">${totalHari} hari</td><td></td><td></td></tr>
+        ${awal ? `<tr class="text-xs text-gray-500"><td class="p-2" colspan="6">Dari ${fmtTglTl(awal)} sampai ${fmtTglTl(akhir)}: ${span} hari kalender${span !== totalHari ? ' (ada tahap yang berjalan bersamaan atau jeda antar tahap)' : ''}.</td></tr>` : ''}</tfoot></table>
+        <p class="text-[11px] text-gray-400 italic mt-2">Lama = jumlah kotak tanggal yang diwarnai pada tahapan tersebut. Tong sampah menghapus semua warna tahapan itu.</p>`;
+    const md = document.getElementById('modal-timeline-detail'); md.dataset.p = pId; md.style.display = 'flex';
 }
