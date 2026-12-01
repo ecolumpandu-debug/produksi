@@ -9,11 +9,11 @@
 // =========================================================================
 const BACKUP_XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
 const BACKUP_KUNCI = 'ecolum_backup_terakhir';
-const BACKUP_PK = { Status_Belanja: 'ID_Status', Prioritas_Belanja: 'ID_Prioritas' };   // tabel di luar SB_TABEL
+const BACKUP_PK = { Status_Belanja: 'ID_Status', Prioritas_Belanja: 'ID_Prioritas', Master_PIC: 'PIC_ID' };   // tabel di luar SB_TABEL
 const BACKUP_DAFTAR = [   // [tab, isi]
     ['Stok Tersedia', 'Stok per material: Stok Umum dan alokasi tiap project'], ['Aset', 'Data Aset'], ['Daftar Project', 'Semua project'],
     ['Satu tab per project', 'RAP Awal + Material Tambahan + RAP Belanja + RAP Final'],
-    ['Master Material', 'Data Master Material'], ['Master Jasa', 'Data Master Jasa'], ['Master Operasional', 'Data Master Operasional'], ['Master Supplier', 'Data Master Supplier']
+    ['Master Material', 'Data Master Material'], ['Master Jasa', 'Data Master Jasa'], ['Master Operasional', 'Data Master Operasional'], ['Master Supplier', 'Data Master Supplier'], ['Master PIC', 'Data PIC: Harian, Borongan, Vendor']
 ];
 const BACKUP_MENTAH = [['Data_Kartu_Stok', 'Kartu Stok'], ['Data_Timeline', 'Timeline'], ['Data_Surat_Jalan', 'Surat Jalan'], ['Status_Belanja', 'Status Belanja'], ['Prioritas_Belanja', 'Prioritas Belanja']];
 
@@ -171,7 +171,7 @@ async function jalankanBackup(opsi) {   // opsi: { mentah, akhiran }; mengembali
             const tab = namaTabProject(p, dipakai); tambah(tabProjectBackup(res.data), tab); catat(tab, 'RAP Awal + Belanja + Final ' + p.Project_ID); nProject++;
         }
         isi(3, nProject + ' tab project');
-        for (const [tabel, tab, n] of [['Master_Material', 'Master Material', 4], ['Master_Jasa', 'Master Jasa', 5], ['Master_Operational', 'Master Operasional', 6], ['Master_Supplier', 'Master Supplier', 7]]) {
+        for (const [tabel, tab, n] of [['Master_Material', 'Master Material', 4], ['Master_Jasa', 'Master Jasa', 5], ['Master_Operational', 'Master Operasional', 6], ['Master_Supplier', 'Master Supplier', 7], ['Master_PIC', 'Master PIC', 8]]) {
             const r = await baca(tabel, tab); if (r) { tabelMentah(r, tab); isi(n, r.length.toLocaleString('id-ID') + ' baris'); }
         }
         if (mentah) for (const [tabel, tab] of BACKUP_MENTAH) { const r = await baca(tabel, tab); if (r) tabelMentah(r, tab); }
