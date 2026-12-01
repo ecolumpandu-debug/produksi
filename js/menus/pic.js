@@ -134,7 +134,13 @@ async function hapusPic(id) {
     const p = rawPic.find(x => x.PIC_ID === id); if (!p) return;
     if (!confirm(`Hapus ${p.Kategori} "${p.Nama_PIC}"?`)) return;
     let res; try { res = await sbKlien().from('Master_PIC').delete().eq('PIC_ID', id).select(); } catch (e) { res = { error: e }; }
-    if (res.error) return alert('Gagal menghapus: ' + sbPesan(res.error));
+    if (res.error) {
+        if (res.error.code === '23503' || /foreign key|violates/i.test(res.error.message || '')) {
+            let daftar = ''; try { const r = await sbKlien().from('Data_Project').select('Project_ID,Nama_Project').eq('PIC_ID', id); daftar = (r.data || []).map(x => x.Project_ID + ' ' + (x.Nama_Project || '')).join('\n'); } catch (e) { /* abaikan */ }
+            return alert(`"${p.Nama_PIC}" masih dipakai di project:\n${daftar || '(lihat Daftar Project)'}\n\nGanti PIC di project tersebut dulu, baru PIC ini bisa dihapus.`);
+        }
+        return alert('Gagal menghapus: ' + sbPesan(res.error));
+    }
     if (!res.data || !res.data.length) return alert('Tidak terhapus: hanya Administrator dan Kepala Produksi yang boleh menghapus data PIC.');
     rawPic = rawPic.filter(x => x.PIC_ID !== id); gambarPic();
 }
