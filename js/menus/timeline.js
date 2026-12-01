@@ -54,6 +54,9 @@ function reminderPackingTl(item, ringkas, hariIni) {
 
 let rawTimelineData = [];
 
+// PIC internal project: nanti diambil dari tabel PIC (masih dirancang). Sementara kosong "-".
+function picProjectTl(item) { return '-'; }
+
 async function renderMenuTimeline() {
     showLoading("Memuat Data Database Timeline...");
     
@@ -88,7 +91,8 @@ async function renderMenuTimeline() {
             </div>
         </div>
         <div class="overflow-auto bg-white rounded-lg shadow border border-gray-200 relative print-area" id="table-container" style="max-height: 65vh;">
-            <table class="w-full text-left timeline-table bg-white">
+            <table class="text-left timeline-table bg-white" id="tabel-timeline" style="table-layout:fixed; width:100%;">
+                <colgroup id="table-cols"></colgroup>
                 <thead id="table-head"></thead>
                 <tbody id="table-body"></tbody>
             </table>
@@ -286,7 +290,13 @@ function renderTableTimeline(pertahankanPosisi) {
         if (index === timelineDates.length - 1) monthHeadersHtml += `<th colspan="${monthColspan}" class="px-2 py-1.5 text-center border-r border-b border-gray-400 font-bold bg-teal-600 text-white shadow-bottom sticky-header-top">${monthNames[currentMonth]} ${currentYear}</th>`;
     });
 
-    let headerRow1 = `<tr class="bg-teal-600 text-white text-[10px] uppercase tracking-wide"><th colspan="4" class="px-4 py-2 text-center border-r-2 border-b border-gray-400 sticky-corner bg-teal-700 z-40 shadow-right shadow-bottom">DATA PROJECT</th>${monthHeadersHtml}</tr>`;
+    // Lebar kolom data dibuat tetap supaya posisi kolom menempel (sticky) pas dan tanpa celah.
+    const KOL_TL = [['PIC Klien', 100], ['Nama Project', 130], ['PIC', 90], ['Status', 85], ['Reminder', 95]];
+    const kiriTl = []; KOL_TL.reduce((x, k) => (kiriTl.push(x), x + k[1]), 0);
+    const lebarDataTl = KOL_TL.reduce((x, k) => x + k[1], 0);
+    document.getElementById('table-cols').innerHTML = KOL_TL.map(k => `<col style="width:${k[1]}px">`).join('') + timelineDates.map(() => '<col style="width:28px">').join('');
+    document.getElementById('tabel-timeline').style.width = (lebarDataTl + 28 * timelineDates.length) + 'px';
+    let headerRow1 = `<tr class="bg-teal-600 text-white text-[10px] uppercase tracking-wide"><th colspan="5" class="px-4 py-2 text-center border-r-2 border-b border-gray-400 sticky-corner bg-teal-700 z-40 shadow-right shadow-bottom">DATA PROJECT</th>${monthHeadersHtml}</tr>`;
     
     let dateHeadersHtml = '';
     timelineDates.forEach(date => {
@@ -295,11 +305,9 @@ function renderTableTimeline(pertahankanPosisi) {
         dateHeadersHtml += `<th class="${classes}">${date.getDate()}</th>`;
     });
 
+    const thTl = (i, extra) => `<th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200 ${extra || ''}" style="left:${kiriTl[i]}px; width:${KOL_TL[i][1]}px;">${KOL_TL[i][0]}</th>`;
     let headerRow2 = `<tr class="bg-gray-200 text-gray-600 text-[10px] uppercase font-bold sticky-header-top shadow-bottom z-30">
-        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200" style="left:0;">PIC Klien</th>
-        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200" style="left:100px;">Nama Project</th>
-        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom bg-gray-200 text-center" style="left:220px; width:85px;">Status</th>
-        <th class="px-2 py-1.5 sticky-col-left z-30 shadow-bottom shadow-right bg-gray-200 border-r-2 border-gray-400 text-center" style="left:305px; width:95px;">Reminder</th>
+        ${thTl(0)}${thTl(1)}${thTl(2, 'text-center')}${thTl(3, 'text-center')}${thTl(4, 'text-center shadow-right border-r-2 border-gray-400')}
         ${dateHeadersHtml}</tr>`;
     
     document.getElementById('table-head').innerHTML = headerRow1 + headerRow2;
@@ -308,7 +316,7 @@ function renderTableTimeline(pertahankanPosisi) {
     const activeProjects = currentProjectData.filter(p => p.Status !== 'Draft' && p.Status !== 'Batal');
 
     if(activeProjects.length === 0) {
-        bodyHtml = `<tr><td colspan="${4 + timelineDates.length}" class="p-6 text-center text-gray-500 italic">Belum ada project aktif untuk ditampilkan.</td></tr>`;
+        bodyHtml = `<tr><td colspan="${5 + timelineDates.length}" class="p-6 text-center text-gray-500 italic">Belum ada project aktif untuk ditampilkan.</td></tr>`;
     } else {
         activeProjects.forEach(item => {
             const projTimeline = rawTimelineData.filter(t => t.Project_ID === item.Project_ID);
@@ -369,10 +377,11 @@ function renderTableTimeline(pertahankanPosisi) {
 
             const rm = reminderPackingTl(item, ringkasTahapanTl(projTimeline), targetDateStr);
             bodyHtml += `<tr class="hover:bg-blue-50 text-[11px] bg-white transition-colors">
-                <td class="px-2 py-1 font-bold sticky-col-left bg-inherit text-indigo-800 cursor-pointer hover:underline nama-detail-tl" title="Klik untuk melihat rincian hari tiap tahap" onclick="bukaDetailTahapan('${escTl(item.Project_ID)}')" style="left:0; min-width:100px;">${escTl(item.Nama_PIC_Klien || '-')}</td>
-                <td class="px-2 py-1 sticky-col-left bg-inherit cursor-pointer hover:underline nama-detail-tl" title="Klik untuk melihat rincian hari tiap tahap" onclick="bukaDetailTahapan('${escTl(item.Project_ID)}')" style="left:100px; min-width:120px; white-space:normal; line-height:1.2;">${escTl(item.Nama_Project || '-')}</td>
-                <td class="px-1 py-1 text-center font-bold sticky-col-left z-10 ${currentStageColor} text-[10px] leading-tight" style="left:220px; width:85px; white-space:normal;">${escTl(currentStageLabel)}</td>
-                <td class="px-1 py-1 text-center sticky-col-left z-10 shadow-right border-r-2 border-gray-400 bg-inherit text-[10px] leading-tight kolom-reminder" style="left:305px; width:95px; white-space:normal;"><div class="${rm.kelas}">${rm.teks}</div><div class="text-[9px] text-gray-400 font-normal">${rm.sub}</div></td>
+                <td class="px-2 py-1 font-bold sticky-col-left bg-inherit text-indigo-800 cursor-pointer hover:underline nama-detail-tl" title="Klik untuk melihat rincian hari tiap tahap" onclick="bukaDetailTahapan('${escTl(item.Project_ID)}')" style="left:${kiriTl[0]}px; width:${KOL_TL[0][1]}px; white-space:normal; line-height:1.2;">${escTl(item.Nama_PIC_Klien || '-')}</td>
+                <td class="px-2 py-1 sticky-col-left bg-inherit" style="left:${kiriTl[1]}px; width:${KOL_TL[1][1]}px; white-space:normal; line-height:1.2;">${escTl(item.Nama_Project || '-')}</td>
+                <td class="px-1 py-1 text-center sticky-col-left bg-inherit text-gray-400 kolom-pic" style="left:${kiriTl[2]}px; width:${KOL_TL[2][1]}px; white-space:normal; line-height:1.2;">${escTl(picProjectTl(item))}</td>
+                <td class="px-1 py-1 text-center font-bold sticky-col-left z-10 ${currentStageColor} text-[10px] leading-tight" style="left:${kiriTl[3]}px; width:${KOL_TL[3][1]}px; white-space:normal;">${escTl(currentStageLabel)}</td>
+                <td class="px-1 py-1 text-center sticky-col-left z-10 shadow-right border-r-2 border-gray-400 bg-inherit text-[10px] leading-tight kolom-reminder" style="left:${kiriTl[4]}px; width:${KOL_TL[4][1]}px; white-space:normal;"><div class="${rm.kelas}">${rm.teks}</div><div class="text-[9px] text-gray-400 font-normal">${rm.sub}</div></td>
                 ${tCells}
             </tr>`;
         });
