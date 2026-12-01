@@ -54,13 +54,19 @@ function reminderPackingTl(item, ringkas, hariIni) {
 
 let rawTimelineData = [];
 
-// PIC internal project: nanti diambil dari tabel PIC (masih dirancang). Sementara kosong "-".
-function picProjectTl(item) { return '-'; }
+// PIC internal project: nama diambil dari Master_PIC lewat PIC_ID yang dipilih di Daftar Project.
+let picMapTl = {};
+async function muatPicTl() {
+    picMapTl = {};
+    try { const r = await sbKlien().from('Master_PIC').select('PIC_ID,Nama_PIC'); (r.data || []).forEach(p => { picMapTl[p.PIC_ID] = p.Nama_PIC; }); } catch (e) { /* tabel PIC belum ada: kolom PIC tetap "-" */ }
+}
+function picProjectTl(item) { return (item.PIC_ID && picMapTl[item.PIC_ID]) || '-'; }
 
 async function renderMenuTimeline() {
     showLoading("Memuat Data Database Timeline...");
     
     const [projRes, timeRes] = await Promise.all([ apiGet('getSheetData', '&sheetName=Data_Project'), apiGet('getSheetData', '&sheetName=Data_Timeline') ]);
+    await muatPicTl();
     hideLoading();
 
     if(projRes.success && timeRes.success) {
