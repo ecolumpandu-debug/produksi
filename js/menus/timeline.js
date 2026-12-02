@@ -65,7 +65,18 @@ const picBoronganTl = id => !!id && picListTl.some(p => p.PIC_ID === id && p.Kat
 // ---------- Filter PIC Borongan + halaman ----------
 const BARIS_HAL_TL = 10;
 let filterPicTl = '', halamanTl = 1;   // filterPicTl: '' = semua, '__none' = tanpa PIC borongan, selain itu PIC_ID borongan
-const projectAktifTl = () => currentProjectData.filter(p => p.Status !== 'Draft' && p.Status !== 'Batal');
+// Dua tab: Project Running (Perencanaan / Sedang Berjalan) dan Project Selesai (Status = Selesai di Daftar Project). Draft dan Batal tidak tampil.
+let tabTl = 'running';
+const projectDiTimelineTl = () => currentProjectData.filter(p => p.Status !== 'Draft' && p.Status !== 'Batal');
+const tabProjectTl = p => p.Status === 'Selesai' ? 'selesai' : 'running';
+const projectAktifTl = () => projectDiTimelineTl().filter(p => tabProjectTl(p) === tabTl);
+function renderTabTl() {
+    const el = document.getElementById('tab-timeline'); if (!el) return;
+    const semua = projectDiTimelineTl(), n = t => semua.filter(p => tabProjectTl(p) === t).length;
+    el.innerHTML = [['running', 'Project Running', 'fa-spinner'], ['selesai', 'Project Selesai', 'fa-check-circle']].map(([t, nama, ikon]) =>
+        `<button type="button" data-tab="${t}" onclick="pilihTabTl('${t}')" class="tab-tl px-4 py-2 rounded-t-lg border border-b-0 text-sm font-bold ${t === tabTl ? 'bg-teal-600 text-white border-teal-600 tab-aktif' : 'bg-white text-gray-600 hover:bg-gray-100'}"><i class="fas ${ikon} mr-1.5"></i>${nama} <span class="jml-tab ml-1 px-1.5 rounded-full text-xs ${t === tabTl ? 'bg-white text-teal-700' : 'bg-gray-200 text-gray-700'}">${n(t)}</span></button>`).join('');
+}
+function pilihTabTl(t) { if (t === tabTl) return; tabTl = t; halamanTl = 1; renderTabTl(); isiDropdownPicTl(); renderTableTimeline(true); const c = document.getElementById('table-container'); if (c) c.scrollTop = 0; }
 function projectTampilTl() {
     const aktif = projectAktifTl();
     if (!filterPicTl) return aktif;
@@ -136,6 +147,7 @@ async function renderMenuTimeline() {
                 </div>
             </div>
         </div>
+        <div id="tab-timeline" class="flex gap-1 no-print"></div>
         <div class="overflow-auto bg-white rounded-lg shadow border border-gray-200 relative print-area" id="table-container" style="max-height: 65vh;">
             <table class="text-left timeline-table bg-white" id="tabel-timeline" style="table-layout:fixed; width:100%;">
                 <colgroup id="table-cols"></colgroup>
@@ -148,7 +160,7 @@ async function renderMenuTimeline() {
         document.getElementById('main-content').innerHTML = html;
         injectModalDetailTimeline();
         tahapAktifTl = null; renderLegendTimeline();
-        filterPicTl = ''; halamanTl = 1; isiDropdownPicTl();
+        filterPicTl = ''; halamanTl = 1; tabTl = 'running'; renderTabTl(); isiDropdownPicTl();
 
         const today = new Date();
         const start = new Date(today); start.setDate(today.getDate() - 7);
@@ -367,7 +379,7 @@ function renderTableTimeline(pertahankanPosisi) {
     renderPaginasiTl(semuaTampil.length, (halamanTl - 1) * BARIS_HAL_TL + 1, (halamanTl - 1) * BARIS_HAL_TL + activeProjects.length, jmlHal);
 
     if(activeProjects.length === 0) {
-        bodyHtml = `<tr><td colspan="${5 + timelineDates.length}" class="p-6 text-center text-gray-500 italic">${filterPicTl ? 'Tidak ada project untuk PIC ini.' : 'Belum ada project aktif untuk ditampilkan.'}</td></tr>`;
+        bodyHtml = `<tr><td colspan="${5 + timelineDates.length}" class="p-6 text-center text-gray-500 italic">${filterPicTl ? 'Tidak ada project untuk PIC ini.' : (tabTl === 'selesai' ? 'Belum ada project yang selesai.' : 'Belum ada project yang sedang berjalan.')}</td></tr>`;
     } else {
         activeProjects.forEach(item => {
             const projTimeline = rawTimelineData.filter(t => t.Project_ID === item.Project_ID);
