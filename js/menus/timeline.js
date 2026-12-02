@@ -55,10 +55,44 @@ function reminderPackingTl(item, ringkas, hariIni) {
 let rawTimelineData = [];
 
 // PIC internal project: nama diambil dari Master_PIC lewat PIC_ID yang dipilih di Daftar Project.
-let picMapTl = {};
+let picMapTl = {}, picListTl = [];
 async function muatPicTl() {
-    picMapTl = {};
-    try { const r = await sbKlien().from('Master_PIC').select('PIC_ID,Nama_PIC'); (r.data || []).forEach(p => { picMapTl[p.PIC_ID] = p.Nama_PIC; }); } catch (e) { /* tabel PIC belum ada: kolom PIC tetap "-" */ }
+    picMapTl = {}; picListTl = [];
+    try { const r = await sbKlien().from('Master_PIC').select('PIC_ID,Nama_PIC,Kategori'); picListTl = r.data || []; picListTl.forEach(p => { picMapTl[p.PIC_ID] = p.Nama_PIC; }); } catch (e) { /* tabel PIC belum ada: kolom PIC tetap "-" */ }
+}
+const picBoronganTl = id => !!id && picListTl.some(p => p.PIC_ID === id && p.Kategori === 'PIC Borongan');
+
+// ---------- Filter PIC Borongan + halaman ----------
+const BARIS_HAL_TL = 10;
+let filterPicTl = '', halamanTl = 1;   // filterPicTl: '' = semua, '__none' = tanpa PIC borongan, selain itu PIC_ID borongan
+const projectAktifTl = () => currentProjectData.filter(p => p.Status !== 'Draft' && p.Status !== 'Batal');
+function projectTampilTl() {
+    const aktif = projectAktifTl();
+    if (!filterPicTl) return aktif;
+    if (filterPicTl === '__none') return aktif.filter(p => !picBoronganTl(p.PIC_ID));
+    return aktif.filter(p => p.PIC_ID === filterPicTl);
+}
+function isiDropdownPicTl() {
+    const el = document.getElementById('filter-pic'); if (!el) return;
+    const aktif = projectAktifTl(), borongan = picListTl.filter(p => p.Kategori === 'PIC Borongan').sort((a, b) => String(a.Nama_PIC).localeCompare(String(b.Nama_PIC), 'id'));
+    if (filterPicTl && filterPicTl !== '__none' && !borongan.some(p => p.PIC_ID === filterPicTl)) filterPicTl = '';
+    const n = id => aktif.filter(p => p.PIC_ID === id).length;
+    el.innerHTML = `<option value="">Semua PIC (${aktif.length})</option>` + borongan.map(p => `<option value="${escTl(p.PIC_ID)}">${escTl(p.Nama_PIC)} (${n(p.PIC_ID)})</option>`).join('')
+        + `<option value="__none">Tanpa PIC Borongan (${aktif.filter(p => !picBoronganTl(p.PIC_ID)).length})</option>`;
+    el.value = filterPicTl;
+}
+function ubahFilterPicTl(v) { filterPicTl = v; halamanTl = 1; renderTableTimeline(true); }
+function gantiHalamanTl(n) { halamanTl = n; renderTableTimeline(true); const c = document.getElementById('table-container'); if (c) c.scrollTop = 0; }
+function renderPaginasiTl(total, dari, sampai, jmlHal) {
+    const el = document.getElementById('pagination-timeline'); if (!el) return;
+    if (!total) { el.innerHTML = ''; return; }
+    const tampil = []; for (let i = 1; i <= jmlHal; i++) if (i === 1 || i === jmlHal || Math.abs(i - halamanTl) <= 1) tampil.push(i);
+    let tombol = '', terakhir = 0;
+    tampil.forEach(i => { if (i - terakhir > 1) tombol += '<span class="px-1 text-gray-400">...</span>'; terakhir = i;
+        tombol += `<button type="button" onclick="gantiHalamanTl(${i})" class="hal-tl px-3 py-1 border rounded ${i === halamanTl ? 'bg-teal-600 text-white font-bold hal-aktif' : 'bg-white hover:bg-gray-100'}">${i}</button>`; });
+    el.innerHTML = `<div class="text-gray-500">Menampilkan <b>${dari}-${sampai}</b> dari <b>${total}</b> project</div>` + (jmlHal > 1 ? `<div class="flex items-center gap-1">
+        <button type="button" onclick="gantiHalamanTl(${halamanTl - 1})" class="px-3 py-1 border rounded bg-white hover:bg-gray-100 disabled:opacity-40" id="hal-prev" ${halamanTl === 1 ? 'disabled' : ''}>Prev</button>${tombol}
+        <button type="button" onclick="gantiHalamanTl(${halamanTl + 1})" class="px-3 py-1 border rounded bg-white hover:bg-gray-100 disabled:opacity-40" id="hal-next" ${halamanTl === jmlHal ? 'disabled' : ''}>Next</button></div>` : '');
 }
 function picProjectTl(item) { return (item.PIC_ID && picMapTl[item.PIC_ID]) || '-'; }
 
@@ -88,6 +122,7 @@ async function renderMenuTimeline() {
                         <span class="text-sm text-gray-500 self-center">s/d</span>
                         <input type="date" id="filter-end" class="border p-1.5 text-sm rounded focus:outline-teal-500 w-full sm:w-auto">
                     </div>
+                    <select id="filter-pic" onchange="ubahFilterPicTl(this.value)" title="Filter PIC Borongan" class="border p-1.5 text-sm rounded focus:outline-teal-500 bg-white w-full sm:w-auto"></select>
                     <button onclick="terapkanFilterTimeline()" class="bg-teal-600 text-white px-3 py-1.5 rounded text-sm font-bold shadow hover:bg-teal-700 w-full sm:w-auto"><i class="fas fa-search"></i></button>
                 </div>
                 <div class="inline-block bg-white border border-gray-300 rounded shadow-sm px-3 py-1 text-center w-full sm:w-auto">
@@ -102,11 +137,13 @@ async function renderMenuTimeline() {
                 <thead id="table-head"></thead>
                 <tbody id="table-body"></tbody>
             </table>
-        </div>`;
+        </div>
+        <div id="pagination-timeline" class="mt-3 flex flex-wrap justify-between items-center gap-2 text-sm no-print"></div>`;
         
         document.getElementById('main-content').innerHTML = html;
         injectModalDetailTimeline();
         tahapAktifTl = null; renderLegendTimeline();
+        filterPicTl = ''; halamanTl = 1; isiDropdownPicTl();
 
         const today = new Date();
         const start = new Date(today); start.setDate(today.getDate() - 7);
@@ -124,7 +161,7 @@ async function renderMenuTimeline() {
     }
 }
 
-function terapkanFilterTimeline() { renderTableTimeline(); }
+function terapkanFilterTimeline() { halamanTl = 1; renderTableTimeline(); }
 
 // Geser ke kanan sampai ujung: rentang diperpanjang 30 hari lagi, posisi geser tetap, sehingga bulan berikutnya bisa dilihat terus.
 let _tlMemperluas = false;
@@ -319,10 +356,13 @@ function renderTableTimeline(pertahankanPosisi) {
     document.getElementById('table-head').innerHTML = headerRow1 + headerRow2;
 
     let bodyHtml = '';
-    const activeProjects = currentProjectData.filter(p => p.Status !== 'Draft' && p.Status !== 'Batal');
+    const semuaTampil = projectTampilTl(), jmlHal = Math.max(1, Math.ceil(semuaTampil.length / BARIS_HAL_TL));
+    if (halamanTl > jmlHal) halamanTl = jmlHal; if (halamanTl < 1) halamanTl = 1;
+    const activeProjects = semuaTampil.slice((halamanTl - 1) * BARIS_HAL_TL, halamanTl * BARIS_HAL_TL);
+    renderPaginasiTl(semuaTampil.length, (halamanTl - 1) * BARIS_HAL_TL + 1, (halamanTl - 1) * BARIS_HAL_TL + activeProjects.length, jmlHal);
 
     if(activeProjects.length === 0) {
-        bodyHtml = `<tr><td colspan="${5 + timelineDates.length}" class="p-6 text-center text-gray-500 italic">Belum ada project aktif untuk ditampilkan.</td></tr>`;
+        bodyHtml = `<tr><td colspan="${5 + timelineDates.length}" class="p-6 text-center text-gray-500 italic">${filterPicTl ? 'Tidak ada project untuk PIC ini.' : 'Belum ada project aktif untuk ditampilkan.'}</td></tr>`;
     } else {
         activeProjects.forEach(item => {
             const projTimeline = rawTimelineData.filter(t => t.Project_ID === item.Project_ID);
