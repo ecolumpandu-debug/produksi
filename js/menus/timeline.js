@@ -109,21 +109,26 @@ async function renderMenuTimeline() {
         
         let html = `
         <div class="bg-white border-b shadow-sm p-4 flex flex-col 2xl:flex-row justify-between items-start 2xl:items-center gap-4 mb-4 rounded no-print">
-            <div class="w-full 2xl:w-1/2">
+            <div class="w-full 2xl:flex-1 min-w-0">
                 <h1 class="text-lg font-bold text-teal-700 mb-2 uppercase">A. Keterangan Kode Warna</h1>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-2" id="legend-container"></div>
                 <div class="mt-2 text-xs flex flex-wrap gap-x-3"><span id="info-tl"></span><span id="status-simpan-tl" class="font-bold"></span></div>
             </div>
-            <div class="w-full 2xl:w-1/2 flex flex-col sm:flex-row justify-start 2xl:justify-end items-start sm:items-center gap-3">
-                <div class="flex flex-col sm:flex-row gap-2 items-start sm:items-center bg-gray-50 p-2 rounded border w-full sm:w-auto">
-                    <span class="text-sm font-bold text-gray-600">Filter:</span>
-                    <div class="flex gap-2 w-full sm:w-auto">
-                        <input type="date" id="filter-start" class="border p-1.5 text-sm rounded focus:outline-teal-500 w-full sm:w-auto">
-                        <span class="text-sm text-gray-500 self-center">s/d</span>
-                        <input type="date" id="filter-end" class="border p-1.5 text-sm rounded focus:outline-teal-500 w-full sm:w-auto">
+            <div class="w-full 2xl:w-auto 2xl:shrink-0 flex flex-col sm:flex-row justify-start 2xl:justify-end items-start sm:items-center gap-3">
+                <div class="flex flex-col gap-2 bg-gray-50 p-2 rounded border w-full sm:w-auto" id="kotak-filter-tl">
+                    <div class="flex flex-col sm:flex-row gap-2 items-start sm:items-center">
+                        <span class="text-sm font-bold text-gray-600">Filter:</span>
+                        <div class="flex gap-2 w-full sm:w-auto">
+                            <input type="date" id="filter-start" class="border p-1.5 text-sm rounded focus:outline-teal-500 w-full sm:w-auto">
+                            <span class="text-sm text-gray-500 self-center">s/d</span>
+                            <input type="date" id="filter-end" class="border p-1.5 text-sm rounded focus:outline-teal-500 w-full sm:w-auto">
+                        </div>
+                        <button onclick="terapkanFilterTimeline()" class="bg-teal-600 text-white px-3 py-1.5 rounded text-sm font-bold shadow hover:bg-teal-700 w-full sm:w-auto"><i class="fas fa-search"></i></button>
                     </div>
-                    <select id="filter-pic" onchange="ubahFilterPicTl(this.value)" title="Filter PIC Borongan" class="border p-1.5 text-sm rounded focus:outline-teal-500 bg-white w-full sm:w-auto"></select>
-                    <button onclick="terapkanFilterTimeline()" class="bg-teal-600 text-white px-3 py-1.5 rounded text-sm font-bold shadow hover:bg-teal-700 w-full sm:w-auto"><i class="fas fa-search"></i></button>
+                    <div class="flex items-center gap-2" id="baris-filter-pic">
+                        <label for="filter-pic" class="text-sm font-bold text-gray-600 whitespace-nowrap">PIC Borongan:</label>
+                        <select id="filter-pic" onchange="ubahFilterPicTl(this.value)" class="border p-1.5 text-sm rounded focus:outline-teal-500 bg-white flex-1 min-w-0"></select>
+                    </div>
                 </div>
                 <div class="inline-block bg-white border border-gray-300 rounded shadow-sm px-3 py-1 text-center w-full sm:w-auto">
                     <span class="text-gray-400 font-bold uppercase text-[10px]">Hari Ini</span>
