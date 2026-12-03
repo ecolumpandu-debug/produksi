@@ -101,7 +101,8 @@ function pilihPicProject(id) {
     document.getElementById('p-pic-id').value = id || '';
     cari.value = p ? labelPicProject(p) : (id ? id : '');
     cari.disabled = daftarPicProject === null;
-    cari.placeholder = daftarPicProject === null ? 'Tabel PIC belum dibuat (jalankan supabase-master-pic.sql)' : 'Ketik nama PIC untuk mencari...';
+    cari.placeholder = daftarPicProject === null ? 'Tabel PIC belum dibuat (jalankan supabase-master-pic.sql)' : 'Ketik nama PIC Pemborong untuk mencari...';
+    const per = document.getElementById('p-pic-peringatan'); per.style.display = (p && p.Kategori !== 'PIC Borongan') ? '' : 'none';
     document.getElementById('p-pic-hapus').style.display = id ? '' : 'none';
     hasil.style.display = 'none'; hasil.innerHTML = '';
 }
@@ -111,8 +112,8 @@ function cariPicProject() {
     document.getElementById('p-pic-hapus').style.display = 'none';
     const kw = cari.value.trim().toLowerCase();
     if (!kw || !daftarPicProject) { hasil.style.display = 'none'; hasil.innerHTML = ''; return; }
-    const cocok = daftarPicProject.filter(p => [p.Nama_PIC, p.Kategori, p.No_HP, p.PIC_ID].join(' ').toLowerCase().includes(kw)).slice(0, 8);
-    hasil.innerHTML = cocok.length ? cocok.map(p => `<div class="p-2 hover:bg-indigo-50 cursor-pointer border-b last:border-0 pic-hasil-item" data-id="${escPrj(p.PIC_ID)}" onmousedown="event.preventDefault(); pilihPicProject(this.dataset.id)"><span class="font-semibold text-gray-800">${escPrj(p.Nama_PIC)}</span> <span class="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">${escPrj(p.Kategori)}</span>${p.No_HP ? `<div class="text-xs text-gray-500">${escPrj(p.No_HP)}</div>` : ''}</div>`).join('') : '<div class="p-2 text-sm text-gray-500 italic">PIC tidak ditemukan. Tambahkan dulu di menu Data Master &gt; PIC.</div>';
+    const cocok = daftarPicProject.filter(p => p.Kategori === 'PIC Borongan').filter(p => [p.Nama_PIC, p.Kategori, p.No_HP, p.PIC_ID].join(' ').toLowerCase().includes(kw)).slice(0, 8);
+    hasil.innerHTML = cocok.length ? cocok.map(p => `<div class="p-2 hover:bg-indigo-50 cursor-pointer border-b last:border-0 pic-hasil-item" data-id="${escPrj(p.PIC_ID)}" onmousedown="event.preventDefault(); pilihPicProject(this.dataset.id)"><span class="font-semibold text-gray-800">${escPrj(p.Nama_PIC)}</span> <span class="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">${escPrj(p.Kategori)}</span>${p.No_HP ? `<div class="text-xs text-gray-500">${escPrj(p.No_HP)}</div>` : ''}</div>`).join('') : '<div class="p-2 text-sm text-gray-500 italic">PIC Pemborong tidak ditemukan. Tambahkan dulu di menu Data Master &gt; PIC (kategori PIC Borongan).</div>';
     hasil.style.display = 'block';
 }
 function tutupHasilPicProject() { const h = document.getElementById('p-pic-hasil'); if (h) h.style.display = 'none'; }
@@ -126,7 +127,7 @@ function bukaDetailProject(pId) {
     const wa = String(r.Kontak_Klien || '').replace(/[^0-9]/g, ''), waUrl = wa.length >= 8 ? 'https://wa.me/' + (wa.startsWith('0') ? '62' + wa.slice(1) : wa) : '';
     const pic = r.PIC_ID ? picById(r.PIC_ID) : null;
     let picHtml;
-    if (!r.PIC_ID) picHtml = '<div class="text-sm text-gray-400 italic">Belum ada PIC. Pilih lewat tombol Edit project.</div>';
+    if (!r.PIC_ID) picHtml = '<div class="text-sm text-gray-400 italic">Belum ada PIC Pemborong. Pilih lewat tombol Edit project.</div>';
     else if (!pic) picHtml = `<div class="text-sm text-gray-500">${escPrj(r.PIC_ID)} (data PIC tidak ditemukan)</div>`;
     else picHtml = baris('Nama', escPrj(pic.Nama_PIC)) + baris('Kategori', escPrj(pic.Kategori)) + baris('No. HP', pic.No_HP ? escPrj(pic.No_HP) : '-') + baris('Alamat', pic.Alamat ? escPrj(pic.Alamat) : '-');
     document.getElementById('detail-project-isi').innerHTML = `
@@ -136,7 +137,7 @@ function bukaDetailProject(pId) {
             <div><div class="text-xs font-bold text-teal-700 uppercase mb-1">Data Project</div>
                 ${baris('Brand', escPrj(r.Brand || '-'))}${baris('Kontak Klien (WA)', r.Kontak_Klien ? escPrj(r.Kontak_Klien) + (waUrl ? ` <a href="${waUrl}" target="_blank" rel="noopener" class="text-green-600 text-xs ml-1"><i class="fab fa-whatsapp"></i> Chat</a>` : '') : '-')}
                 ${baris('Alamat Project', escPrj(r.Alamat_Project || '-'))}${baris('Tanggal PO', tgl(r.Tanggal_Mulai))}${baris('Target Selesai', tgl(r.Tanggal_Target))}${baris('Status', escPrj(r.Status || '-'))}</div>
-            <div><div class="text-xs font-bold text-teal-700 uppercase mb-1 mt-3 md:mt-0">PIC Project</div>${picHtml}
+            <div><div class="text-xs font-bold text-teal-700 uppercase mb-1 mt-3 md:mt-0">PIC Pemborong</div>${picHtml}
                 <div class="text-xs font-bold text-teal-700 uppercase mb-1 mt-3">Nilai</div>
                 ${baris('RAP Awal', rp(r.Total_Awal))}${baris('Alokasi Stok', rp(r.Alokasi_Stok))}${baris('Final', rp(r.Total_Final))}</div>
         </div>`;
@@ -158,9 +159,10 @@ function bukaDetailProject(pId) {
                 <div><label class="block text-sm text-gray-600 mb-1">Kontak Klien (WA)</label><input type="text" id="p-kontak" class="w-full border p-2 rounded focus:outline-blue-500"></div>
             </div>
             <div class="mb-4"><label class="block text-sm text-gray-600 mb-1">Nama Project</label><input type="text" id="p-nama" class="w-full border p-2 rounded focus:outline-blue-500"></div>
-            <div class="mb-4 relative"><label class="block text-sm text-gray-600 mb-1">PIC</label>
+            <div class="mb-4 relative"><label class="block text-sm text-gray-600 mb-1">PIC Pemborong</label>
                 <input type="hidden" id="p-pic-id">
                 <div class="relative"><input type="text" id="p-pic-cari" autocomplete="off" oninput="cariPicProject()" onblur="tutupHasilPicProject()" placeholder="Ketik nama PIC untuk mencari..." class="w-full border p-2 pr-8 rounded focus:outline-blue-500"><button type="button" id="p-pic-hapus" onclick="pilihPicProject('')" class="absolute right-2 top-2 text-gray-400 hover:text-red-500" style="display:none" title="Kosongkan PIC"><i class="fas fa-times"></i></button></div>
+                <div id="p-pic-peringatan" class="text-xs text-orange-600 mt-1" style="display:none">PIC ini bukan PIC Borongan. Pilih ulang PIC Pemborong untuk project ini.</div>
                 <div id="p-pic-hasil" class="absolute left-0 right-0 z-10 bg-white border rounded shadow-lg max-h-56 overflow-y-auto" style="display:none"></div>
             </div>
             <div class="mb-4"><label class="block text-sm text-gray-600 mb-1">Alamat Project</label><textarea id="p-alamat" rows="2" class="w-full border p-2 rounded focus:outline-blue-500"></textarea></div>
