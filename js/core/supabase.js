@@ -10,8 +10,8 @@ const SB_TABEL = {
     Master_Jasa:        { pk: 'Jasa_ID', kolom: ['Jasa_ID', 'Kategori', 'Nama_Jasa', 'Satuan_Standar', 'Tarif_Tanpa_Alat', 'Tarif_Dengan_Alat'], angka: ['Tarif_Tanpa_Alat', 'Tarif_Dengan_Alat'] },
     Data_Project:       { pk: 'Project_ID', kolom: ['Project_ID', 'Brand', 'Nama_PIC_Klien', 'Kontak_Klien', 'Nama_Project', 'Alamat_Project', 'Tanggal_Mulai', 'Tanggal_Target', 'Status', 'PIC_ID'] },
     Data_RAP_Tambahan:  { pk: 'ID_Tambahan', kolom: ['ID_Tambahan', 'Project_ID', 'Nama_Item', 'Satuan', 'Harga_Satuan', 'Qty', 'Total_Harga'], angka: ['Harga_Satuan', 'Qty', 'Total_Harga'] },
-    Data_RAP_Awal:      { pk: 'ID_RAP', kolom: ['ID_RAP', 'Project_ID', 'Kategori', 'Nama_Item', 'Satuan', 'Harga_Satuan', 'Qty', 'Total_Harga'], angka: ['Harga_Satuan', 'Qty', 'Total_Harga'] },
-    Data_RAP_Final:     { pk: 'ID_Final', kolom: ['ID_Final', 'Project_ID', 'Kategori', 'Nama_Item', 'Satuan', 'Harga_Satuan', 'Qty', 'Total_Harga'], angka: ['Harga_Satuan', 'Qty', 'Total_Harga'] },
+    Data_RAP_Awal:      { pk: 'ID_RAP', kolom: ['ID_RAP', 'Project_ID', 'Kategori', 'Nama_Item', 'Satuan', 'Harga_Satuan', 'Qty', 'Total_Harga', 'Jenis_Jasa', 'PIC_ID'], angka: ['Harga_Satuan', 'Qty', 'Total_Harga'] },
+    Data_RAP_Final:     { pk: 'ID_Final', kolom: ['ID_Final', 'Project_ID', 'Kategori', 'Nama_Item', 'Satuan', 'Harga_Satuan', 'Qty', 'Total_Harga', 'Jenis_Jasa', 'PIC_ID'], angka: ['Harga_Satuan', 'Qty', 'Total_Harga'] },
     Data_Timeline:      { pk: 'ID_Timeline', kolom: ['ID_Timeline', 'Project_ID', 'Kode_Tahapan', 'Tanggal_Mulai', 'Tanggal_Selesai'], angka: ['Kode_Tahapan'] },
     Data_Kartu_Stok:    { pk: 'Log_ID', kolom: ['Log_ID', 'Tanggal', 'Nama_Material', 'Jenis_Transaksi', 'Kategori_Alokasi', 'Project_ID', 'Qty_Masuk', 'Qty_Keluar', 'Satuan', 'Harga_Satuan', 'Total_Nilai', 'Referensi'], angka: ['Qty_Masuk', 'Qty_Keluar', 'Harga_Satuan', 'Total_Nilai'], urut: 'Urutan' },   // urut: kolom nomor urut pencatatan; hitungan stok bergantung pada urutan ini
     Data_Surat_Jalan:   { pk: 'Surat_Jalan_ID', kolom: ['Surat_Jalan_ID', 'Tanggal', 'Project_ID', 'Brand', 'Nama_Klien', 'Nama_Project', 'Alamat_Project', 'Nama_Supir', 'No_Kendaraan', 'Catatan', 'Ringkasan_Item', 'Items_JSON'] },
@@ -135,6 +135,8 @@ async function sbWorkspace(pId) {
         Promise.resolve(sbKlien().from('Status_Belanja').select('*').eq('Project_ID', pId)).then(x => x, () => ({ error: true }))]);   // tabel opsional: null bila SQL-nya belum dijalankan
     const tambRes = await sbBacaSheet('Data_RAP_Tambahan').then(x => x, () => ({ success: false }));   // tabel opsional: null bila SQL-nya belum dijalankan
     const rapTambahan = tambRes && tambRes.success ? tambRes.data.filter(r => r.Project_ID === pId) : null;
+    const picRes = await Promise.resolve(sbKlien().from('Master_PIC').select('*').order('Nama_PIC')).then(x => x, () => ({ error: true }));   // daftar PIC untuk kolom PIC di RAP
+    const picList = picRes && !picRes.error ? (picRes.data || []) : [];
     const priRes = await Promise.resolve(sbKlien().from('Prioritas_Belanja').select('*').eq('Project_ID', pId)).then(x => x, () => ({ error: true }));   // tabel opsional: null bila SQL-nya belum dijalankan
     const prioritas = priRes && !priRes.error ? (priRes.data || []).reduce((o, x) => { o[x.Nama_Item] = { Tanggal: x.Tanggal, Oleh: x.Oleh }; return o; }, {}) : null;
     const statusDibeli = dibeliRes && !dibeliRes.error ? (dibeliRes.data || []).reduce((o, x) => { o[x.Nama_Item] = { Tanggal: x.Tanggal, Oleh: x.Oleh }; return o; }, {}) : null;
@@ -154,7 +156,7 @@ async function sbWorkspace(pId) {
         stokMaterialFinal: stokUrut.filter(r => r.Project_ID === pId && pemakaianProject(r)),
         belanjaMaterial: stokUrut.filter(r => r.Project_ID === pId && belanjaProject(r)).reduce((o, r) => { const n = r.Nama_Material || r.Nama_Item; o[n] = Math.round(((o[n] || 0) + (parseFloat(r.Qty_Masuk) || 0)) * 100) / 100; return o; }, {}),   // qty yang sudah dibeli (Barang Masuk 'Untuk Project') per material
         gudangStock: Object.keys(gudangMap).map(n => ({ Nama_Item: n, Total_Stok: gudangMap[n] })),
-        stokProject: stokProject, pemakaiBersama: pemakaiBersama, statusDibeli: statusDibeli, rapTambahan: rapTambahan, prioritas: prioritas
+        stokProject: stokProject, pemakaiBersama: pemakaiBersama, statusDibeli: statusDibeli, rapTambahan: rapTambahan, prioritas: prioritas, picList: picList
     } };
 }
 // Centang/lepas "Dibeli" di RAP Belanja (Purchasing). Satu baris per project + material; melepas centang = menghapus barisnya.
