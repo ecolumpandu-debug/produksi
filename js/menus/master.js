@@ -8,11 +8,15 @@ let rawMasterData = [], filteredMasterData = [];
 let currentMasterMenu = '';
 let currentPageMaster = 1;
 const ROWS_MASTER = 10;
+let filterKategoriMaster = '';
+// Kolom bertipe pilihan tetap (mis. Kategori Jasa: Harian / Borongan / Vendor): tampil sebagai lencana berwarna, diisi lewat dropdown.
+const WARNA_PILIHAN_MASTER = { 'Jasa Harian': 'teal', 'Jasa Borongan': 'indigo', 'Jasa Vendor': 'orange' };
+const escMaster = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const masterConfig = {
     'Master_Material': { sheetName: 'Master_Material', title: 'Material', headers: ['Material ID', 'Nama Material', 'Satuan Standar', 'Harga Estimasi', 'Supplier'], keys: ['Material_ID', 'Nama_Item', 'Satuan_Standar', 'Harga_Estimasi', 'Supplier'], namaIdx: 1, statusBelanja: true,
         rujukan: [['Data_RAP_Awal', 'Nama_Item', { Kategori: 'Material' }], ['Data_RAP_Tambahan', 'Nama_Item', null, true], ['Data_RAP_Final', 'Nama_Item', { Kategori: 'Material' }], ['Data_Kartu_Stok', 'Nama_Material']] },
-    'Master_Jasa': { sheetName: 'Master_Jasa', title: 'Jasa (Tukang)', headers: ['Jasa ID', 'Kategori', 'Nama Jasa', 'Satuan', 'Tarif Dasar', 'Tarif Dengan Alat'], keys: ['Jasa_ID', 'Kategori', 'Nama_Jasa', 'Satuan_Standar', 'Tarif_Tanpa_Alat', 'Tarif_Dengan_Alat'], namaIdx: 2,
+    'Master_Jasa': { sheetName: 'Master_Jasa', title: 'Jasa', pilihan: { Kategori: ['Jasa Harian', 'Jasa Borongan', 'Jasa Vendor'] }, headers: ['Jasa ID', 'Kategori', 'Nama Jasa', 'Satuan', 'Tarif Dasar', 'Tarif Dengan Alat'], keys: ['Jasa_ID', 'Kategori', 'Nama_Jasa', 'Satuan_Standar', 'Tarif_Tanpa_Alat', 'Tarif_Dengan_Alat'], namaIdx: 2,
         rujukan: [['Data_RAP_Awal', 'Nama_Item', { Kategori: 'Jasa' }], ['Data_RAP_Final', 'Nama_Item', { Kategori: 'Jasa' }]] },
     'Master_Operasional': { sheetName: 'Master_Operational', title: 'Operasional', headers: ['Ops ID', 'Kategori', 'Nama Operasional', 'Satuan', 'Estimasi Biaya', 'Keterangan / Area'], keys: ['Ops_ID', 'Kategori', 'Nama_Operasional', 'Satuan', 'Biaya_Estimasi', 'Keterangan_Area'], namaIdx: 2,
         rujukan: [['Data_RAP_Awal', 'Nama_Item', { Kategori: 'Operasional' }], ['Data_RAP_Final', 'Nama_Item', { Kategori: 'Operasional' }]] },
@@ -24,13 +28,13 @@ async function renderMenuMaster(menuName) {
     showLoading(`Memuat Master ${config.title}...`);
     const res = await apiGet('getSheetData', `&sheetName=${config.sheetName}`);
     hideLoading();
-    if(res.success) { rawMasterData = res.data; filteredMasterData = res.data; currentPageMaster = 1; renderMasterPage(); }
+    if(res.success) { rawMasterData = res.data; filteredMasterData = res.data; currentPageMaster = 1; filterKategoriMaster = ''; renderMasterPage(); }
     else alert("Gagal memuat Data Master!");
 }
 
 function renderMasterPage() {
     let config = masterConfig[currentMasterMenu];
-    let html = `<div class="mb-4 flex justify-between items-center"><button onclick="openModalMaster(false)" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded shadow"><i class="fas fa-plus mr-2"></i>Tambah ${config.title}</button><div class="relative"><i class="fas fa-search absolute left-3 top-2.5 text-gray-400"></i><input type="text" id="search-master" onkeyup="cariMasterList()" placeholder="Cari data..." class="pl-10 border border-gray-300 p-2 rounded-lg w-72 text-sm focus:outline-indigo-500" autocomplete="off"></div></div><div class="bg-white rounded-lg shadow overflow-hidden flex flex-col"><div class="overflow-x-auto"><table class="min-w-full text-left border-collapse"><thead><tr class="bg-gray-800 text-white text-sm">`;
+    let html = `<div class="mb-4 flex justify-between items-center"><button onclick="openModalMaster(false)" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded shadow"><i class="fas fa-plus mr-2"></i>Tambah ${config.title}</button>${config.pilihan ? `<select id="filter-kategori-master" onchange="filterKategoriMaster = this.value; cariMasterList()" class="border border-gray-300 p-2 rounded-lg bg-white text-sm ml-auto mr-3"><option value="">Semua ${Object.keys(config.pilihan)[0]}</option>${config.pilihan[Object.keys(config.pilihan)[0]].map(o => `<option value="${escMaster(o)}" ${o === filterKategoriMaster ? 'selected' : ''}>${escMaster(o)}</option>`).join('')}</select>` : ''}<div class="relative"><i class="fas fa-search absolute left-3 top-2.5 text-gray-400"></i><input type="text" id="search-master" onkeyup="cariMasterList()" placeholder="Cari data..." class="pl-10 border border-gray-300 p-2 rounded-lg w-72 text-sm focus:outline-indigo-500" autocomplete="off"></div></div><div class="bg-white rounded-lg shadow overflow-hidden flex flex-col"><div class="overflow-x-auto"><table class="min-w-full text-left border-collapse"><thead><tr class="bg-gray-800 text-white text-sm">`;
     config.headers.forEach(h => html += `<th class="p-3">${h}</th>`);
     html += `<th class="p-3 text-center">Aksi</th></tr></thead><tbody id="tbody-master"></tbody></table></div><div id="pagination-master" class="p-3 bg-white border-t border-gray-200 flex justify-between items-center text-sm text-gray-600"></div></div>`;
     document.getElementById('main-content').innerHTML = html;
@@ -48,10 +52,11 @@ function renderTbodyMaster() {
         slice.forEach(row => {
             html += `<tr class="border-b hover:bg-indigo-50 text-sm">`;
             config.keys.forEach((key, index) => {
-                let val = row[key] || '-'; let hName = config.headers[index].toLowerCase();
+                let val = escMaster(row[key] || '-'); let hName = config.headers[index].toLowerCase();
                 if (hName.includes('harga') || hName.includes('tarif') || hName.includes('biaya')) {
                     val = `<span class="font-bold text-gray-700">Rp ${(parseInt(val.toString().replace(/[^0-9-]/g, ""))||0).toLocaleString('id-ID')}</span>`;
                 }
+                if (config.pilihan && config.pilihan[key]) { const w = WARNA_PILIHAN_MASTER[row[key]]; val = w ? `<span class="px-2 py-0.5 rounded text-xs font-bold bg-${w}-100 text-${w}-700 lencana-pilihan">${escMaster(row[key])}</span>` : `<span class="text-red-500 text-xs">${escMaster(row[key] || 'belum dipilih')}</span>`; }
                 html += `<td class="p-3">${val}</td>`;
             });
             html += `<td class="p-3 text-center whitespace-nowrap"><button onclick="openModalMaster(true, ${row.rowIndex})" class="bg-yellow-500 text-white px-2 py-1.5 rounded text-xs mx-0.5"><i class="fas fa-edit"></i></button><button onclick="hapusMaster(${row.rowIndex})" class="bg-red-500 text-white px-2 py-1.5 rounded text-xs mx-0.5"><i class="fas fa-trash"></i></button></td></tr>`;
@@ -65,7 +70,8 @@ function renderTbodyMaster() {
 function changePageMaster(dir) { currentPageMaster += dir; renderTbodyMaster(); }
 function cariMasterList() {
     const kw = document.getElementById('search-master').value.toLowerCase(); let config = masterConfig[currentMasterMenu];
-    filteredMasterData = rawMasterData.filter(row => config.keys.map(k => (row[k] || '')).join(' ').toLowerCase().includes(kw));
+    const kolomFilter = config.pilihan ? Object.keys(config.pilihan)[0] : null;
+    filteredMasterData = rawMasterData.filter(row => config.keys.map(k => (row[k] || '')).join(' ').toLowerCase().includes(kw) && (!kolomFilter || !filterKategoriMaster || row[kolomFilter] === filterKategoriMaster));
     currentPageMaster = 1; renderTbodyMaster();
 }
 
@@ -80,7 +86,9 @@ function openModalMaster(isEdit, rowIndex = null) {
         let val = isEdit ? (rowData[config.keys[index]] || '') : '';
         let type = (header.toLowerCase().includes('harga') || header.toLowerCase().includes('tarif') || header.toLowerCase().includes('biaya')) ? 'number' : 'text';
         if(type === 'number' && val !== '') val = val.toString().replace(/[^0-9-]/g, "");
-        body.innerHTML += `<div><label class="block text-sm font-semibold text-gray-600 mb-1">${header}</label><input type="${type}" id="m-input-${index}" value="${val}" class="w-full border p-2 rounded focus:outline-blue-500"></div>`;
+        const opsi = config.pilihan && config.pilihan[config.keys[index]];
+        if (opsi) body.innerHTML += `<div><label class="block text-sm font-semibold text-gray-600 mb-1">${header}</label><select id="m-input-${index}" class="w-full border p-2 rounded focus:outline-blue-500 bg-white"><option value="">-- Pilih ${header.toLowerCase()} --</option>${opsi.map(o => `<option value="${escMaster(o)}" ${o === val ? 'selected' : ''}>${escMaster(o)}</option>`).join('')}</select></div>`;
+        else body.innerHTML += `<div><label class="block text-sm font-semibold text-gray-600 mb-1">${header}</label><input type="${type}" id="m-input-${index}" value="${escMaster(val)}" class="w-full border p-2 rounded focus:outline-blue-500"></div>`;
     });
     document.getElementById('modal-master').style.display = 'flex';
 }
@@ -138,6 +146,7 @@ async function saveMaster() {
     let config = masterConfig[currentMasterMenu]; let rData = [];
     for(let i = 0; i < config.headers.length; i++) rData.push(document.getElementById(`m-input-${i}`).value);
     if(!rData[0] || !rData[1]) return alert(`Pastikan ${config.headers[0]} dan ${config.headers[1]} terisi!`);
+    if (config.pilihan) for (const k of Object.keys(config.pilihan)) { const i = config.keys.indexOf(k); if (!config.pilihan[k].includes(rData[i])) return alert(`${config.headers[i]} harus dipilih dari daftar (${config.pilihan[k].join(', ')}).`); }
     
     const idx = document.getElementById('m-rowIndex').value;
     // Edit nama master: nama yang sama di stok & RAP ikut diganti (baris master dikenali lewat kodenya)
