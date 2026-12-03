@@ -109,7 +109,7 @@ async function hapusItemRa(rIdx) { if(confirm("Hapus item rencana ini?")) { show
 // Diinput di sini (bagian bawah halaman), tampil read-only di RAP Belanja. Kekurangannya dibeli lewat Barang Masuk 'Untuk Project'.
 function bagianTambahanRa() {
     const tb = activeWorkspaceData.rapTambahan, rp = n => 'Rp ' + (n || 0).toLocaleString('id-ID');
-    let h = `<div id="ra-tambahan" class="mt-8 border-t-2 pt-4${tb && !tb.length ? ' no-print' : ''}"><div class="flex flex-wrap justify-between items-center gap-2 mb-3"><h4 class="font-bold text-lg text-orange-700"><i class="fas fa-plus-circle mr-2"></i>Material Tambahan <span class="text-xs font-normal text-gray-500">(di luar RAP Awal, tanpa premi)</span></h4>`;
+    let h = `<div id="ra-tambahan" class="mt-8 border-t-2 pt-4${tb && !tb.length ? ' no-print' : ''}${raTab !== 'Material' ? ' hidden print:block' : ''}"><div class="flex flex-wrap justify-between items-center gap-2 mb-3"><h4 class="font-bold text-lg text-orange-700"><i class="fas fa-plus-circle mr-2"></i>Material Tambahan <span class="text-xs font-normal text-gray-500">(di luar RAP Awal, tanpa premi)</span></h4>`;
     if (tb) h += `<button type="button" id="btn-tambah-mat" onclick="bukaFormTambahanRa()" class="no-print bg-orange-500 hover:bg-orange-600 text-white font-bold px-4 py-2 rounded text-sm"><i class="fas fa-plus mr-1"></i>Tambah Material</button>`;
     h += `</div>`;
     if (tb === null) return h + `<div id="info-sql-tambahan" class="no-print bg-amber-50 border border-amber-300 text-amber-900 text-sm p-2 rounded no-print"><i class="fas fa-info-circle mr-1"></i>Fitur ini belum aktif. Jalankan file <b>supabase-rap-tambahan.sql</b> di Supabase SQL Editor satu kali.</div></div>`;
