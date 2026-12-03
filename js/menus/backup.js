@@ -103,9 +103,9 @@ function tabProjectBackup(ws) {
     aoa.push(['PROJECT', info.Nama_PIC_Klien || '', '', 'ID', info.Project_ID || '']); aoa.push(['Nama Project', info.Nama_Project || '', '', 'Status', info.Status || '']); aoa.push(['Alamat', info.Alamat_Project || '', '', 'Brand', info.Brand || '']); kosong();
 
     // --- RAP AWAL ---
-    tebal('RAP AWAL'); aoa.push(['Kategori', 'Nama Item', 'Qty', 'Satuan', 'Harga Satuan', 'Total']);
+    tebal('RAP AWAL'); aoa.push(['Kategori', 'Nama Item', 'Qty', 'Satuan', 'Harga Satuan', 'Total', 'Jenis Jasa', 'PIC']);
     const sub = { Material: 0, Jasa: 0, Operasional: 0 }, katRap = r => r.Kategori === 'Material' ? 'Material' : (r.Kategori === 'Jasa' ? 'Jasa' : 'Operasional');
-    ['Material', 'Jasa', 'Operasional'].forEach(k => ws.rapAwal.filter(r => katRap(r) === k).forEach(r => { const t = angkaBackup(r.Total_Harga); sub[k] += t; aoa.push([k, r.Nama_Item, angkaBackup(r.Qty), r.Satuan, angkaBackup(r.Harga_Satuan), t]); }));
+    ['Material', 'Jasa', 'Operasional'].forEach(k => ws.rapAwal.filter(r => katRap(r) === k).forEach(r => { const t = angkaBackup(r.Total_Harga); sub[k] += t; aoa.push([k, r.Nama_Item, angkaBackup(r.Qty), r.Satuan, angkaBackup(r.Harga_Satuan), t].concat(k === 'Jasa' ? [jenisJasaRap(r), picNamaRap(r)] : ['', ''])); }));
     const dsr = sub.Material + sub.Jasa + sub.Operasional;
     aoa.push(['', 'Subtotal Material', '', '', '', sub.Material]); aoa.push(['', 'Subtotal Jasa', '', '', '', sub.Jasa]); aoa.push(['', 'Subtotal Operasional', '', '', '', sub.Operasional]);
     aoa.push(['', 'Premi 20%', '', '', '', dsr * PREMI]); aoa.push(['', 'TOTAL RAP AWAL', '', '', '', dsr + dsr * PREMI]);
@@ -130,8 +130,8 @@ function tabProjectBackup(ws) {
     tebal('RAP FINAL'); tebal('1. Material fisik (dari pemakaian stok)'); aoa.push(['Tanggal', 'Material', 'Qty', 'Satuan', 'Harga Satuan', 'Total']);
     let sm = 0; ws.stokMaterialFinal.forEach(m => { const t = angkaBackup(m.Total_Nilai); sm += t; aoa.push([String(m.Tanggal || '').split('T')[0], m.Nama_Material || m.Nama_Item, angkaBackup(m.Qty_Keluar), m.Satuan, angkaBackup(m.Harga_Satuan), t]); });
     aoa.push(['', 'Subtotal Material', '', '', '', sm]); kosong();
-    tebal('2. Jasa & Operasional aktual'); aoa.push(['Kategori', 'Nama Item', 'Qty', 'Satuan', 'Harga Satuan', 'Total']);
-    let sj = 0; ws.rapFinalManual.forEach(m => { const t = angkaBackup(m.Total_Harga); sj += t; aoa.push([m.Kategori, m.Nama_Item, angkaBackup(m.Qty), m.Satuan, angkaBackup(m.Harga_Satuan), t]); });
+    tebal('2. Jasa & Operasional aktual'); aoa.push(['Kategori', 'Nama Item', 'Qty', 'Satuan', 'Harga Satuan', 'Total', 'Jenis Jasa', 'PIC']);
+    let sj = 0; ws.rapFinalManual.forEach(m => { const t = angkaBackup(m.Total_Harga); sj += t; aoa.push([m.Kategori, m.Nama_Item, angkaBackup(m.Qty), m.Satuan, angkaBackup(m.Harga_Satuan), t].concat(m.Kategori === 'Jasa' ? [jenisJasaRap(m), picNamaRap(m)] : ['', ''])); });
     aoa.push(['', 'Subtotal Jasa/Operasional', '', '', '', sj]); aoa.push(['', 'Premi 20%', '', '', '', (sm + sj) * PREMI]); aoa.push(['', 'TOTAL RAP FINAL', '', '', '', (sm + sj) * (1 + PREMI)]);
     return sheetBackup(aoa, [30, 34, 12, 12, 14, 14, 14, 16, 14, 10, 24]);
 }

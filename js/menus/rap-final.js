@@ -4,7 +4,7 @@
 // =========================================================================
 function renderWSFinal() {
     let html = renderHeaderWS("RAP Final", "RAP_Final");
-    html += `<div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h3 class="font-bold">1. MATERIAL</h3><div class="flex items-center gap-2 no-print"><span id="mf-info" class="text-xs text-gray-500"></span><div class="relative"><i class="fas fa-search absolute left-3 top-2.5 text-gray-400 text-sm"></i><input type="text" id="mf-cari" onkeyup="filterMatFinal()" placeholder="Cari nama material..." class="pl-9 border p-1.5 rounded w-60 text-sm focus:outline-indigo-500"></div></div></div><table class="w-full text-sm border-collapse mb-6"><thead><tr class="bg-gray-100"><th class="p-2 border w-1/2">Nama Material</th><th class="p-2 border">Qty</th><th class="p-2 border">Harga Aktual</th><th class="p-2 border">Total Riil</th><th class="p-2 border text-center no-print">Aksi</th></tr></thead><tbody>`;
+    html += `<div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h3 class="font-bold">1. MATERIAL FISIK (Ditarik Otomatis)</h3><div class="flex items-center gap-2 no-print"><span id="mf-info" class="text-xs text-gray-500"></span><div class="relative"><i class="fas fa-search absolute left-3 top-2.5 text-gray-400 text-sm"></i><input type="text" id="mf-cari" onkeyup="filterMatFinal()" placeholder="Cari nama material..." class="pl-9 border p-1.5 rounded w-60 text-sm focus:outline-indigo-500"></div></div></div><table class="w-full text-sm border-collapse mb-6"><thead><tr class="bg-gray-100"><th class="p-2 border w-1/2">Nama Material</th><th class="p-2 border">Qty</th><th class="p-2 border">Harga Aktual</th><th class="p-2 border">Total Riil</th><th class="p-2 border text-center no-print">Aksi</th></tr></thead><tbody>`;
     let subMat = 0;
     activeWorkspaceData.stokMaterialFinal.forEach(m => { let h=parseFloat(m.Harga_Satuan)||0, t=parseFloat(m.Total_Nilai)||0; subMat+=t; html += `<tr class="border-b baris-mat-final" data-nama="${String(m.Nama_Material||m.Nama_Item||'').toLowerCase().replace(/"/g,'&quot;')}" data-total="${t}"><td class="p-2 border">${m.Nama_Material||m.Nama_Item} <span class="text-xs text-gray-400">Tgl: ${(m.Tanggal||'').split('T')[0]}</span></td><td class="p-2 border text-center">${m.Qty_Keluar} ${m.Satuan}</td><td class="p-2 border text-right">Rp ${h.toLocaleString('id-ID')}</td><td class="p-2 border text-right font-bold">Rp ${t.toLocaleString('id-ID')}</td><td class="p-2 border text-center no-print whitespace-nowrap"><button onclick="bukaModalMatFinal(${m.rowIndex})" title="Edit Qty / Harga" class="text-blue-500 mx-1"><i class="fas fa-edit"></i></button><button onclick="hapusMatFinal(${m.rowIndex})" title="Hapus pemakaian ini (barang kembali ke stok)" class="text-red-500 mx-1"><i class="fas fa-trash"></i></button></td></tr>`; });
     html += `<tr><td colspan="3" class="p-2 border text-right font-bold bg-gray-50">Subtotal Material:</td><td class="p-2 border text-right font-bold bg-gray-50">Rp ${subMat.toLocaleString('id-ID')}</td><td class="no-print"></td></tr><tr id="mf-hasil" class="hidden no-print"><td colspan="3" class="p-2 border text-right text-indigo-700 font-semibold bg-indigo-50">Subtotal hasil pencarian: <span id="mf-hasil-n"></span></td><td class="p-2 border text-right font-bold text-indigo-700 bg-indigo-50" id="mf-hasil-total"></td><td class="no-print"></td></tr><tr id="mf-kosong" class="hidden no-print"><td colspan="5" class="p-3 text-center text-gray-500 italic">Tidak ada material yang cocok.</td></tr></tbody></table>`;
@@ -15,10 +15,13 @@ function renderWSFinal() {
     if(activeWorkspaceData.rapFinalManual.length === 0) {
         html += `<tr><td colspan="5" class="p-3 text-center text-gray-500 italic">Belum ada Jasa/Operasional aktual yang diinput.</td></tr>`;
     } else {
-        activeWorkspaceData.rapFinalManual.forEach(m => { 
-            let h=parseFloat(m.Harga_Satuan)||0, t=parseFloat(m.Total_Harga)||0; subJasa+=t; 
-            html += `<tr class="border-b hover:bg-gray-50"><td class="p-2 border"><span class="uppercase text-xs text-orange-600 font-bold mr-1">[${m.Kategori}]</span> ${m.Nama_Item}</td><td class="p-2 border text-center">${m.Qty} ${m.Satuan}</td><td class="p-2 border text-right">Rp ${h.toLocaleString('id-ID')}</td><td class="p-2 border text-right font-bold text-gray-800">Rp ${t.toLocaleString('id-ID')}</td><td class="p-2 border text-center no-print"><button onclick="bukaModalJasaOps(true, ${m.rowIndex})" class="bg-blue-500 hover:bg-blue-600 text-white px-2 py-1 rounded text-xs shadow mx-1"><i class="fas fa-edit"></i></button><button onclick="hapusJasaOps(${m.rowIndex})" class="bg-red-500 hover:bg-red-600 text-white px-2 py-1 rounded text-xs shadow mx-1"><i class="fas fa-trash"></i></button></td></tr>`; 
-        });
+        const barisJo = (m, jasa) => { let h=parseFloat(m.Harga_Satuan)||0, t=parseFloat(m.Total_Harga)||0; subJasa+=t;
+            const pic = jasa ? `<div class="text-xs text-gray-600">PIC: ${picNamaRap(m) ? escRap(picNamaRap(m)) : '<span class="text-amber-600">belum ada PIC</span>'}</div>` : '';
+            return `<tr class="border-b hover:bg-gray-50"><td class="p-2 border"><span class="uppercase text-xs text-orange-600 font-bold mr-1">[${escRap(m.Kategori)}]</span> ${escRap(m.Nama_Item)}${pic}</td><td class="p-2 border text-center">${escRap(m.Qty)} ${escRap(m.Satuan)}</td><td class="p-2 border text-right">Rp ${h.toLocaleString('id-ID')}</td><td class="p-2 border text-right font-bold text-gray-800">Rp ${t.toLocaleString('id-ID')}</td><td class="p-2 border text-center no-print"><button onclick="bukaModalJasaOps(true, ${m.rowIndex})" class="bg-blue-500 hover:bg-blue-600 text-white px-2 py-1 rounded text-xs shadow mx-1"><i class="fas fa-edit"></i></button><button onclick="hapusJasaOps(${m.rowIndex})" class="bg-red-500 hover:bg-red-600 text-white px-2 py-1 rounded text-xs shadow mx-1"><i class="fas fa-trash"></i></button></td></tr>`; };
+        const rpJ = n => 'Rp ' + (n || 0).toLocaleString('id-ID'), jumlah = rows => rows.reduce((t, r) => t + (parseFloat(r.Total_Harga) || 0), 0);
+        const semuaJasa = activeWorkspaceData.rapFinalManual.filter(m => m.Kategori === 'Jasa'), lainnya = activeWorkspaceData.rapFinalManual.filter(m => m.Kategori !== 'Jasa');
+        kelompokJasaRap(semuaJasa).forEach(g => { html += `<tr class="bg-gray-100"><td colspan="5" class="p-2 border font-bold">${badgeJenisRap(g.jenis)} <span class="font-normal text-xs text-gray-500">(${g.rows.length} jasa, subtotal ${rpJ(jumlah(g.rows))})</span></td></tr>` + g.rows.map(m => barisJo(m, true)).join(''); });
+        if (lainnya.length) html += `<tr class="bg-gray-100"><td colspan="5" class="p-2 border font-bold">Operasional <span class="font-normal text-xs text-gray-500">(${lainnya.length} item, subtotal ${rpJ(jumlah(lainnya))})</span></td></tr>` + lainnya.map(m => barisJo(m, false)).join('');
     }
 
     const dsr = subMat+subJasa, prm = dsr*0.20;
@@ -35,6 +38,8 @@ function bukaModalJasaOps(isEdit, rIdx = null) {
         document.getElementById('jo-nama').value = d.Nama_Item;
         document.getElementById('jo-qty').value = d.Qty;
         document.getElementById('jo-satuan').value = d.Satuan;
+        document.getElementById('jo-nama').dataset.jasa = d.Nama_Item;
+        if (d.Kategori === 'Jasa') aturPicRap('jo', jenisJasaRap(d), d.PIC_ID); else aturPicRap('jo', null);
         document.getElementById('jo-harga').value = parseFloat(d.Harga_Satuan) || 0;
         document.getElementById('btn-simpan-jo').innerText = "Update Data";
         document.getElementById('btn-simpan-jo').className = "bg-orange-500 hover:bg-orange-600 text-white px-4 py-1.5 rounded shadow font-bold";
@@ -42,6 +47,7 @@ function bukaModalJasaOps(isEdit, rIdx = null) {
         document.getElementById('modal-title-jo').innerText = "Input Jasa/Ops Manual Aktual";
         document.getElementById('jo-rowIndex').value = "";
         ['jo-nama','jo-qty','jo-harga','jo-satuan'].forEach(id=>document.getElementById(id).value=''); 
+        document.getElementById('jo-nama').dataset.jasa = ''; aturPicRap('jo', null);
         document.getElementById('btn-simpan-jo').innerText = "Simpan Data";
         document.getElementById('btn-simpan-jo').className = "bg-blue-600 hover:bg-blue-700 text-white px-4 py-1.5 rounded shadow font-bold";
     }
@@ -50,6 +56,8 @@ function bukaModalJasaOps(isEdit, rIdx = null) {
 
 function liveSearchMaterialJO() {
     let inp = document.getElementById('jo-nama').value.toLowerCase(), ul = document.getElementById('jo-search'), kat = document.getElementById('jo-kategori').value; ul.innerHTML = '';
+    const elNama = document.getElementById('jo-nama');
+    if (kat === 'Jasa' && elNama.dataset.jasa !== elNama.value) { aturPicRap('jo', null); elNama.dataset.jasa = ''; }   // nama diketik ulang: jenis & PIC dari pilihan sebelumnya dibatalkan
     if(inp.length<1){ul.classList.add('hidden');return;}
     let fil = (kat==='Jasa'?masterJasa:masterOps).filter(i => (i.Nama_Jasa||i.Nama_Operasional||"").toLowerCase().includes(inp));
     if(fil.length>0) {
@@ -57,8 +65,9 @@ function liveSearchMaterialJO() {
         fil.forEach(i => {
             let n = i.Nama_Jasa||i.Nama_Operasional; let sat = (i.Satuan_Standar||i.Satuan||"").toString().trim(); sat = sat.substring(sat.indexOf(' ')+1)||sat;
             let h = parseInt((i.Tarif_Tanpa_Alat||i.Biaya_Estimasi||0).toString().replace(/[^0-9-]/g, ""))||0;
-            let li = document.createElement('li'); li.className = "p-2 border-b cursor-pointer hover:bg-indigo-100 text-sm"; li.innerHTML = `<strong>${n}</strong> <span class="text-xs text-gray-500">(Rp ${h.toLocaleString('id-ID')} / ${sat})</span>`;
-            li.onclick = () => { document.getElementById('jo-nama').value = n; document.getElementById('jo-satuan').value = sat; document.getElementById('jo-harga').value = h; ul.classList.add('hidden'); document.getElementById('jo-qty').focus(); }; ul.appendChild(li);
+            let li = document.createElement('li'); li.className = "p-2 border-b cursor-pointer hover:bg-indigo-100 text-sm"; const jn = kat === 'Jasa' ? (JENIS_JASA_RAP.indexOf(i.Kategori) !== -1 ? i.Kategori : 'Jasa Borongan') : null;
+            li.innerHTML = `<strong>${n}</strong> <span class="text-xs text-gray-500">(Rp ${h.toLocaleString('id-ID')} / ${sat})</span>${jn ? ' ' + badgeJenisRap(jn) : ''}`;
+            li.onclick = () => { if (jn) aturPicRap('jo', jn); document.getElementById('jo-nama').dataset.jasa = n; document.getElementById('jo-nama').value = n; document.getElementById('jo-satuan').value = sat; document.getElementById('jo-harga').value = h; ul.classList.add('hidden'); document.getElementById('jo-qty').focus(); }; ul.appendChild(li);
         });
     }
 }
@@ -67,10 +76,11 @@ async function simpanJasaOps() {
     const rIdx = document.getElementById('jo-rowIndex').value;
     const kat = document.getElementById('jo-kategori').value, nm = document.getElementById('jo-nama').value, q = parseFloat(document.getElementById('jo-qty').value)||0, h = parseFloat(document.getElementById('jo-harga').value)||0, sat = document.getElementById('jo-satuan').value, pId = activeWorkspaceData.projectInfo.Project_ID;
     if(!nm || q<=0) return alert("Pastikan Nama dan Qty diisi dengan benar!");
+    const jp = ambilJasaPicRap('jo', kat, nm); if (jp.error) return alert(jp.error);
     
     showLoading(rIdx ? "Memperbarui Data..." : "Menyimpan Data Aktual...");
     const idF = rIdx ? activeWorkspaceData.rapFinalManual.find(r=>r.rowIndex==rIdx).ID_Final : "F-"+new Date().getTime();
-    const rowData = [idF, pId, kat, nm, sat, h, q, q*h];
+    const rowData = [idF, pId, kat, nm, sat, h, q, q*h, jp.jenis, jp.picId];
     
     const res = rIdx ? await apiUpdateMaster('Data_RAP_Final', rIdx, rowData) : await apiSaveMaster('Data_RAP_Final', rowData);
     if(res.success) { closeModal('modal-jasa-ops'); bukaWorkspaceRAP('RAP_Final', pId); } else { hideLoading(); alert(res.message); }
@@ -142,9 +152,10 @@ async function hapusMatFinal(rIdx) {
         <div class="bg-white p-6 rounded shadow w-96">
             <h3 class="font-bold mb-4" id="modal-title-jo">Input Jasa/Ops Manual Aktual</h3>
             <input type="hidden" id="jo-rowIndex">
-            <select id="jo-kategori" class="w-full border p-2 mb-2" onchange="document.getElementById('jo-nama').value=''; document.getElementById('jo-harga').value='';"><option value="Jasa">Jasa</option><option value="Operasional">Operasional</option></select>
+            <select id="jo-kategori" class="w-full border p-2 mb-2" onchange="document.getElementById('jo-nama').value=''; document.getElementById('jo-nama').dataset.jasa=''; document.getElementById('jo-harga').value=''; aturPicRap('jo', null);"><option value="Jasa">Jasa</option><option value="Operasional">Operasional</option></select>
             <input type="text" id="jo-nama" class="w-full border p-2 mb-2" placeholder="Ketik nama... (Live Search)" onkeyup="liveSearchMaterialJO()" autocomplete="off">
             <ul id="jo-search" class="bg-white border rounded shadow max-h-32 overflow-y-auto mb-2 hidden text-sm"></ul>
+            <div class="mb-2">${htmlBagianPicRap('jo')}</div>
             <div class="flex gap-2 mb-2"><input type="number" id="jo-qty" class="w-1/2 border p-2" placeholder="Qty"><input type="text" id="jo-satuan" class="w-1/2 border p-2 bg-gray-100" readonly></div>
             <input type="number" id="jo-harga" class="w-full border p-2 mb-4" placeholder="Harga Aktual (Rp)">
             <div class="flex justify-end gap-2">
