@@ -5,6 +5,19 @@
 // state milik menu ini
 let rawDashboardData = [], filteredDashboardData = [];
 let currentPageProj = 1;
+// Daftar Project dipisah 3 tab berdasarkan status: Masuk (Draft/Perencanaan/kosong), Running (Sedang Berjalan), Selesai (Selesai/Batal).
+const TAB_PROJ = [['masuk', 'Project Masuk'], ['running', 'Running Project'], ['selesai', 'Project Selesai']];
+let tabProj = 'running';
+const tabStatusProj = st => st === 'Sedang Berjalan' ? 'running' : (st === 'Selesai' || st === 'Batal') ? 'selesai' : 'masuk';
+const KELAS_TAB_PROJ_AKTIF = 'border-indigo-600 text-indigo-700 bg-indigo-50', KELAS_TAB_PROJ_BIASA = 'border-transparent text-gray-500 hover:text-gray-700';
+function htmlTabProject() {
+    return `<div class="flex gap-1 border-b mb-3" id="tab-project">${TAB_PROJ.map(([k, n]) => `<button type="button" data-tab="${k}" onclick="pilihTabProject('${k}')" class="tab-project px-4 py-2 text-sm font-semibold border-b-2 -mb-px rounded-t ${k === tabProj ? KELAS_TAB_PROJ_AKTIF : KELAS_TAB_PROJ_BIASA}">${n} <span class="text-xs font-normal opacity-70">(${rawDashboardData.filter(p => tabStatusProj(p.Status || '') === k).length})</span></button>`).join('')}</div>`;
+}
+function pilihTabProject(k) {
+    tabProj = k;
+    document.querySelectorAll('.tab-project').forEach(b => { b.className = 'tab-project px-4 py-2 text-sm font-semibold border-b-2 -mb-px rounded-t ' + (b.dataset.tab === k ? KELAS_TAB_PROJ_AKTIF : KELAS_TAB_PROJ_BIASA); });
+    cariProjectList();
+}
 const ROWS_PROJ = 10;
 let daftarPicProject = null;   // isi Master_PIC; null = tabel PIC belum dibuat
 const escPrj = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -24,13 +37,13 @@ async function loadProjectData() {
             let fd = projRes.data.find(x => x.Project_ID === r.Project_ID);
             if(fd) { r.Nama_PIC_Klien = fd.Nama_PIC_Klien; r.rowIndex = fd.rowIndex; r.PIC_ID = fd.PIC_ID; } return r;
         });
-        filteredDashboardData = rawDashboardData; currentPageProj = 1; renderProjectPage(); 
+        currentPageProj = 1; renderProjectPage(); 
     } else alert("Gagal memuat Project!");
 }
 
 function renderProjectPage() {
-    document.getElementById('main-content').innerHTML = `<div class="mb-4 flex justify-between items-center"><button onclick="openModalProject(false)" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded shadow"><i class="fas fa-plus mr-2"></i>Tambah Project</button><div class="relative"><i class="fas fa-search absolute left-3 top-2.5 text-gray-400"></i><input type="text" id="search-project" onkeyup="cariProjectList()" placeholder="Cari Project..." class="pl-10 border border-gray-300 p-2 rounded-lg w-72 text-sm focus:outline-indigo-500"></div></div><div class="bg-white rounded-lg shadow overflow-hidden flex flex-col"><div class="overflow-x-auto"><table class="min-w-full text-left border-collapse"><thead><tr class="bg-gray-800 text-white text-sm"><th class="p-3">Project ID</th><th class="p-3 w-1/3">Klien & Detail</th><th class="p-3 whitespace-nowrap">Tanggal PO</th><th class="p-3 text-right">RAP Awal</th><th class="p-3 text-right" title="Total belanja (Barang Masuk) yang dialokasikan ke project ini">Alokasi Stok</th><th class="p-3 text-right border-l border-gray-700">Final</th><th class="p-3 text-center">Status</th><th class="p-3 text-center">Aksi</th></tr></thead><tbody id="tbody-project"></tbody></table></div><div id="pagination-project" class="p-3 bg-white border-t border-gray-200 flex justify-between items-center text-sm"></div></div>`;
-    renderTbodyProject();
+    document.getElementById('main-content').innerHTML = `<div class="mb-4 flex justify-between items-center"><button onclick="openModalProject(false)" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded shadow"><i class="fas fa-plus mr-2"></i>Tambah Project</button><div class="relative"><i class="fas fa-search absolute left-3 top-2.5 text-gray-400"></i><input type="text" id="search-project" onkeyup="cariProjectList()" placeholder="Cari Project..." class="pl-10 border border-gray-300 p-2 rounded-lg w-72 text-sm focus:outline-indigo-500"></div></div>${htmlTabProject()}<div class="bg-white rounded-lg shadow overflow-hidden flex flex-col"><div class="overflow-x-auto"><table class="min-w-full text-left border-collapse"><thead><tr class="bg-gray-800 text-white text-sm"><th class="p-3">Project ID</th><th class="p-3 w-1/3">Klien & Detail</th><th class="p-3 whitespace-nowrap">Tanggal PO</th><th class="p-3 text-right">RAP Awal</th><th class="p-3 text-right" title="Total belanja (Barang Masuk) yang dialokasikan ke project ini">Alokasi Stok</th><th class="p-3 text-right border-l border-gray-700">Final</th><th class="p-3 text-center">Status</th><th class="p-3 text-center">Aksi</th></tr></thead><tbody id="tbody-project"></tbody></table></div><div id="pagination-project" class="p-3 bg-white border-t border-gray-200 flex justify-between items-center text-sm"></div></div>`;
+    cariProjectList();   // terapkan tab aktif + isi kotak cari
 }
 
 function renderTbodyProject() {
@@ -38,7 +51,7 @@ function renderTbodyProject() {
     const tot = Math.ceil(filteredDashboardData.length / ROWS_PROJ) || 1; if(currentPageProj > tot) currentPageProj = tot;
     const slice = filteredDashboardData.slice((currentPageProj - 1) * ROWS_PROJ, currentPageProj * ROWS_PROJ);
     
-    if(slice.length === 0) html = `<tr><td colspan="8" class="p-6 text-center text-gray-500 italic">Project tidak ditemukan.</td></tr>`; 
+    if(slice.length === 0) html = `<tr><td colspan="8" class="p-6 text-center text-gray-500 italic">${rawDashboardData.length && !(document.getElementById('search-project') || {}).value ? 'Tidak ada project di tab ini.' : 'Project tidak ditemukan.'}</td></tr>`; 
     else {
         slice.forEach(r => {
             let sc = r.Status === "Sedang Berjalan" ? "bg-blue-100 text-blue-700" : (r.Status === "Selesai" ? "bg-green-100 text-green-700" : (r.Status === "Batal" ? "bg-red-100 text-red-700" : "bg-gray-200 text-gray-700"));
@@ -53,7 +66,7 @@ function renderTbodyProject() {
 function changePageProj(dir) { currentPageProj += dir; renderTbodyProject(); }
 function cariProjectList() {
     const kw = document.getElementById('search-project').value.toLowerCase();
-    filteredDashboardData = rawDashboardData.filter(p => (p.Nama_Project||'').toLowerCase().includes(kw) || (p.Brand||'').toLowerCase().includes(kw) || (p.Nama_PIC_Klien||'').toLowerCase().includes(kw) || (p.Project_ID||'').toLowerCase().includes(kw) || picNamaProject(p.PIC_ID).toLowerCase().includes(kw));
+    filteredDashboardData = rawDashboardData.filter(p => tabStatusProj(p.Status || '') === tabProj && ((p.Nama_Project||'').toLowerCase().includes(kw) || (p.Brand||'').toLowerCase().includes(kw) || (p.Nama_PIC_Klien||'').toLowerCase().includes(kw) || (p.Project_ID||'').toLowerCase().includes(kw) || picNamaProject(p.PIC_ID).toLowerCase().includes(kw)));
     currentPageProj = 1; renderTbodyProject();
 }
 
