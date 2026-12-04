@@ -60,9 +60,9 @@ async function muatPicTl() {
     picMapTl = {}; picListTl = [];
     try { const r = await sbKlien().from('Master_PIC').select('PIC_ID,Nama_PIC,Kategori'); picListTl = r.data || []; picListTl.forEach(p => { picMapTl[p.PIC_ID] = p.Nama_PIC; }); } catch (e) { /* tabel PIC belum ada: kolom PIC tetap "-" */ }
 }
-const picBoronganTl = id => !!id && picListTl.some(p => p.PIC_ID === id && p.Kategori === 'PIC Borongan');
+const picAdaTl = id => !!id && picListTl.some(p => p.PIC_ID === id);
 
-// ---------- Filter PIC Borongan + halaman ----------
+// ---------- Filter PIC (semua kategori) + halaman ----------
 const BARIS_HAL_TL = 10;
 let filterPicTl = '', halamanTl = 1;   // filterPicTl: '' = semua, '__none' = tanpa PIC borongan, selain itu PIC_ID borongan
 // Dua tab: Project Running (Perencanaan / Sedang Berjalan) dan Project Selesai (Status = Selesai di Daftar Project). Draft dan Batal tidak tampil.
@@ -80,16 +80,16 @@ function pilihTabTl(t) { if (t === tabTl) return; tabTl = t; halamanTl = 1; rend
 function projectTampilTl() {
     const aktif = projectAktifTl();
     if (!filterPicTl) return aktif;
-    if (filterPicTl === '__none') return aktif.filter(p => !picBoronganTl(p.PIC_ID));
+    if (filterPicTl === '__none') return aktif.filter(p => !picAdaTl(p.PIC_ID));
     return aktif.filter(p => p.PIC_ID === filterPicTl);
 }
 function isiDropdownPicTl() {
     const el = document.getElementById('filter-pic'); if (!el) return;
-    const aktif = projectAktifTl(), borongan = picListTl.filter(p => p.Kategori === 'PIC Borongan').sort((a, b) => String(a.Nama_PIC).localeCompare(String(b.Nama_PIC), 'id'));
-    if (filterPicTl && filterPicTl !== '__none' && !borongan.some(p => p.PIC_ID === filterPicTl)) filterPicTl = '';
+    const aktif = projectAktifTl(), semuaPic = picListTl.slice().sort((a, b) => ['PIC Borongan', 'PIC Harian', 'PIC Vendor'].indexOf(a.Kategori) - ['PIC Borongan', 'PIC Harian', 'PIC Vendor'].indexOf(b.Kategori) || String(a.Nama_PIC).localeCompare(String(b.Nama_PIC), 'id'));
+    if (filterPicTl && filterPicTl !== '__none' && !semuaPic.some(p => p.PIC_ID === filterPicTl)) filterPicTl = '';
     const n = id => aktif.filter(p => p.PIC_ID === id).length;
-    el.innerHTML = `<option value="">Semua PIC (${aktif.length})</option>` + borongan.map(p => `<option value="${escTl(p.PIC_ID)}">${escTl(p.Nama_PIC)} (${n(p.PIC_ID)})</option>`).join('')
-        + `<option value="__none">Tanpa PIC Borongan (${aktif.filter(p => !picBoronganTl(p.PIC_ID)).length})</option>`;
+    el.innerHTML = `<option value="">Semua PIC (${aktif.length})</option>` + semuaPic.map(p => `<option value="${escTl(p.PIC_ID)}">${escTl(p.Nama_PIC)} - ${escTl(String(p.Kategori || '').replace('PIC ', ''))} (${n(p.PIC_ID)})</option>`).join('')
+        + `<option value="__none">Tanpa PIC (${aktif.filter(p => !picAdaTl(p.PIC_ID)).length})</option>`;
     el.value = filterPicTl;
 }
 function ubahFilterPicTl(v) { filterPicTl = v; halamanTl = 1; renderTableTimeline(true); }
@@ -137,7 +137,7 @@ async function renderMenuTimeline() {
                         <button onclick="terapkanFilterTimeline()" class="bg-teal-600 text-white px-3 py-1.5 rounded text-sm font-bold shadow hover:bg-teal-700 w-full sm:w-auto"><i class="fas fa-search"></i></button>
                     </div>
                     <div class="flex items-center gap-2" id="baris-filter-pic">
-                        <label for="filter-pic" class="text-sm font-bold text-gray-600 whitespace-nowrap">PIC Borongan:</label>
+                        <label for="filter-pic" class="text-sm font-bold text-gray-600 whitespace-nowrap">PIC:</label>
                         <select id="filter-pic" onchange="ubahFilterPicTl(this.value)" class="border p-1.5 text-sm rounded focus:outline-teal-500 bg-white flex-1 min-w-0"></select>
                     </div>
                 </div>

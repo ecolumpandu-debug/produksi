@@ -89,7 +89,7 @@ function renderHeaderWS(title, kembaliKe) {
 
 // =========================================================================
 // JASA + PIC (dipakai RAP Awal dan RAP Final)
-// Jenis Jasa: Harian / Borongan / Vendor. Borongan memakai PIC Pemborong project (otomatis, tidak disimpan per baris);
+// Jenis Jasa: Harian / Borongan / Vendor. Borongan memakai PIC project (otomatis, tidak disimpan per baris);
 // Harian dan Vendor menyimpan PIC_ID per baris jasa. Material dan Operasional tidak punya jenis maupun PIC.
 // =========================================================================
 const JENIS_JASA_RAP = ['Jasa Harian', 'Jasa Borongan', 'Jasa Vendor'];
@@ -98,10 +98,10 @@ const WARNA_JENIS_RAP = { 'Jasa Harian': 'bg-teal-100 text-teal-800', 'Jasa Boro
 const jenisJasaRap = r => JENIS_JASA_RAP.indexOf(r.Jenis_Jasa) !== -1 ? r.Jenis_Jasa : 'Jasa Borongan';   // data tanpa jenis dianggap Borongan
 const picListRap = () => (activeWorkspaceData && activeWorkspaceData.picList) || [];
 const picByIdRap = id => picListRap().find(p => p.PIC_ID === id) || null;
-function picPemborongRap() { const p = activeWorkspaceData && activeWorkspaceData.projectInfo; return p && p.PIC_ID ? picByIdRap(p.PIC_ID) : null; }
-// Nama PIC untuk satu baris jasa: Borongan = PIC Pemborong project; Harian/Vendor = PIC pada baris. '' bila belum ada.
+function picProjectRap() { const p = activeWorkspaceData && activeWorkspaceData.projectInfo; return p && p.PIC_ID ? picByIdRap(p.PIC_ID) : null; }
+// Nama PIC untuk satu baris jasa: Borongan = PIC project (kategori apa pun); Harian/Vendor = PIC pada baris. '' bila belum ada.
 function picNamaRap(r) {
-    const jenis = jenisJasaRap(r), p = jenis === 'Jasa Borongan' ? picPemborongRap() : picByIdRap(r.PIC_ID);
+    const jenis = jenisJasaRap(r), p = jenis === 'Jasa Borongan' ? picProjectRap() : picByIdRap(r.PIC_ID);
     return p ? p.Nama_PIC : '';
 }
 function badgeJenisRap(jenis) { return `<span class="inline-block px-2 py-0.5 rounded text-xs font-semibold ${WARNA_JENIS_RAP[jenis] || ''}">${escRap(jenis)}</span>`; }
@@ -127,9 +127,9 @@ function aturPicRap(p, jenis, picId) {
     kotak.classList.add('hidden'); info.classList.add('hidden'); info.innerHTML = '';
     if (!jenis) return;
     if (jenis === 'Jasa Borongan') {
-        const pb = picPemborongRap(); info.classList.remove('hidden');
-        info.innerHTML = pb ? `${badgeJenisRap(jenis)} <span class="ml-1">PIC Pemborong project: <b>${escRap(pb.Nama_PIC)}</b> (otomatis)</span>`
-            : `${badgeJenisRap(jenis)} <span class="ml-1 text-amber-700"><i class="fas fa-exclamation-triangle"></i> Project ini belum punya PIC Pemborong. Isi dulu di menu Project agar PIC muncul.</span>`;
+        const pb = picProjectRap(); info.classList.remove('hidden');
+        info.innerHTML = pb ? `${badgeJenisRap(jenis)} <span class="ml-1">PIC project: <b>${escRap(pb.Nama_PIC)}</b> (otomatis)</span>`
+            : `${badgeJenisRap(jenis)} <span class="ml-1 text-amber-700"><i class="fas fa-exclamation-triangle"></i> Project ini belum punya PIC. Isi dulu di menu Project agar PIC muncul.</span>`;
         return;
     }
     kotak.classList.remove('hidden'); g(p + '-pic-label').innerHTML = `${badgeJenisRap(jenis)} <span class="text-red-600">Pilih ${KAT_PIC_JENIS_RAP[jenis]}</span>`;
@@ -150,7 +150,7 @@ function ambilJasaPicRap(p, kat, nama) {
     if (kat !== 'Jasa') return { jenis: '', picId: '' };
     const jenis = document.getElementById(p + '-jenis').value || jenisDariMasterRap(nama);
     if (!jenis) return { error: 'Pilih nama jasa dari daftar Master Jasa supaya jenis jasa (Harian/Borongan/Vendor) dan PIC-nya terbaca.' };
-    if (jenis === 'Jasa Borongan') return picPemborongRap() ? { jenis, picId: '' } : { error: 'Project ini belum punya PIC Pemborong. Isi PIC Pemborong di menu Project dulu, baru tambah Jasa Borongan.' };
+    if (jenis === 'Jasa Borongan') return picProjectRap() ? { jenis, picId: '' } : { error: 'Project ini belum punya PIC. Isi PIC di menu Project dulu, baru tambah Jasa Borongan.' };
     const id = document.getElementById(p + '-pic-id').value, pc = id ? picByIdRap(id) : null;
     if (!pc) return { error: `Pilih ${KAT_PIC_JENIS_RAP[jenis]} dari daftar (ketik nama lalu klik).` };
     if (pc.Kategori !== KAT_PIC_JENIS_RAP[jenis]) return { error: `${jenis} hanya boleh memakai ${KAT_PIC_JENIS_RAP[jenis]}.` };
