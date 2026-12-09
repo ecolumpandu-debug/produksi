@@ -67,7 +67,10 @@ function tampilkanBarisRa() {
 }
 
 function resetFormRa() { ['ra-nama','ra-harga','ra-harga-display','ra-qty','ra-satuan','ra-rowIndex'].forEach(id => document.getElementById(id).value = ''); aturPicRap('ra', null); document.getElementById('ra-nama').dataset.jasa = ''; document.getElementById('btn-simpan-ra').innerText = "Simpan"; document.getElementById('btn-simpan-ra').className = "w-full bg-indigo-600 text-white font-bold py-2 rounded text-sm"; }
-const PESAN_MATERIAL_BARU_RA = 'Silakan pilih dari daftar material. Jika tidak ada, silakan tambah di menu Data Master > Material.';
+// Nama item harus dari master. Bila belum ada di master, Kepala Produksi yang menambahkannya.
+const NAMA_DAFTAR_RA = { Material: 'material', Jasa: 'jasa', Operasional: 'operasional' };
+const pesanTidakAdaRa = kat => `Silakan pilih dari daftar ${NAMA_DAFTAR_RA[kat] || 'item'}. Jika tidak ada, silakan hubungi Kepala Produksi.`;
+const adaDiMasterRa = (kat, nm) => (kat === 'Material' ? masterMaterial.some(i => i.Nama_Item === nm) : kat === 'Jasa' ? masterJasa.some(i => i.Nama_Jasa === nm) : masterOps.some(i => i.Nama_Operasional === nm));
 function liveSearchRa() {
     const inp = document.getElementById('ra-nama').value.toLowerCase(), kat = document.getElementById('ra-kategori').value, ul = document.getElementById('ra-search'); ul.innerHTML = '';
     const elNama = document.getElementById('ra-nama');
@@ -85,17 +88,17 @@ function liveSearchRa() {
             let li = document.createElement('li'); li.className = "p-2 border-b cursor-pointer hover:bg-indigo-100 text-sm"; li.innerHTML = `<strong>${n}</strong> <span class="text-xs">(Rp ${h.toLocaleString('id-ID')} / ${s})</span>${jn ? ' ' + badgeJenisRap(jn) : ''}`;
             li.onclick = () => { document.getElementById('ra-nama').value = n; document.getElementById('ra-harga').value = h; document.getElementById('ra-harga-display').value = 'Rp ' + h.toLocaleString('id-ID'); document.getElementById('ra-satuan').value = s; ul.classList.add('hidden'); if (jn) { aturPicRap('ra', jn); document.getElementById('ra-nama').dataset.jasa = n; } document.getElementById('ra-qty').focus(); }; ul.appendChild(li);
         });
-    } else if (kat === 'Material') {   // tidak ada yang cocok: arahkan ke Data Master
+    } else {   // tidak ada yang cocok: arahkan ke Kepala Produksi
         ul.classList.remove('hidden');
-        ul.innerHTML = `<li class="p-2 text-sm text-red-700 bg-red-50"><i class="fas fa-exclamation-triangle mr-1"></i>${PESAN_MATERIAL_BARU_RA}</li>`;
+        ul.innerHTML = `<li class="p-2 text-sm text-red-700 bg-red-50"><i class="fas fa-exclamation-triangle mr-1"></i>${pesanTidakAdaRa(kat)}</li>`;
     }
 }
 async function simpanItemRa() {
     const rIdx = document.getElementById('ra-rowIndex').value, pId = activeWorkspaceData.projectInfo.Project_ID, kat = document.getElementById('ra-kategori').value, nm = document.getElementById('ra-nama').value, qty = parseFloat(document.getElementById('ra-qty').value)||0, hrg = parseFloat(document.getElementById('ra-harga').value)||0, sat = document.getElementById('ra-satuan').value; 
     if(!nm || qty<=0) return alert("Nama dan Qty wajib diisi!");
-    const jp = ambilJasaPicRap('ra', kat, nm); if (jp.error) return alert(jp.error);
     const barisLama = rIdx ? activeWorkspaceData.rapAwal.find(r => r.rowIndex == rIdx) : null;   // baris lama dengan nama yang tidak diubah tetap boleh diedit (qty/harga)
-    if (kat === 'Material' && !masterMaterial.some(i => i.Nama_Item === nm) && !(barisLama && barisLama.Nama_Item === nm)) return alert(PESAN_MATERIAL_BARU_RA);
+    if (!adaDiMasterRa(kat, nm) && !(barisLama && barisLama.Nama_Item === nm)) return alert(pesanTidakAdaRa(kat));
+    const jp = ambilJasaPicRap('ra', kat, nm); if (jp.error) return alert(jp.error);
     showLoading("Menyimpan Item...");
     const row = [rIdx ? activeWorkspaceData.rapAwal.find(r=>r.rowIndex==rIdx).ID_RAP : "RA-"+new Date().getTime(), pId, kat, nm, sat, hrg, qty, qty*hrg, jp.jenis, jp.picId];
     const res = rIdx ? await apiUpdateMaster('Data_RAP_Awal', rIdx, row) : await apiSaveMaster('Data_RAP_Awal', row);
@@ -138,7 +141,7 @@ function cariMasterTambahanRa() {
     const inp = document.getElementById('tamb-nama').value.toLowerCase(), ul = document.getElementById('tamb-search'); ul.innerHTML = '';
     if (!inp) { ul.classList.add('hidden'); return; }
     const fil = masterMaterial.filter(i => String(i.Nama_Item || '').toLowerCase().includes(inp));
-    if (!fil.length) { ul.classList.add('hidden'); return; }
+    if (!fil.length) { ul.classList.remove('hidden'); ul.innerHTML = `<li class="p-2 text-sm text-red-700 bg-red-50"><i class="fas fa-exclamation-triangle mr-1"></i>${pesanTidakAdaRa('Material')}</li>`; return; }
     ul.classList.remove('hidden');
     fil.forEach(i => {
         let s = (i.Satuan_Standar || i.Satuan || '').toString().trim(); s = s.substring(s.indexOf(' ') + 1) || s;
@@ -152,7 +155,7 @@ async function simpanTambahanRa() {
     const rIdx = document.getElementById('tamb-rowIndex').value, pId = activeWorkspaceData.projectInfo.Project_ID, nm = document.getElementById('tamb-nama').value.trim();
     const qty = parseFloat(document.getElementById('tamb-qty').value) || 0, hrg = parseFloat(document.getElementById('tamb-harga').value) || 0, sat = document.getElementById('tamb-satuan').value;
     if (!nm || qty <= 0) return alert('Nama dan Qty wajib diisi!');
-    if (!masterMaterial.some(i => i.Nama_Item === nm)) return alert('Pilih nama material dari daftar master supaya cocok dengan data stok.');
+    if (!masterMaterial.some(i => i.Nama_Item === nm)) return alert(pesanTidakAdaRa('Material'));
     if (activeWorkspaceData.rapTambahan.some(r => r.Nama_Item === nm && String(r.rowIndex) !== String(rIdx))) return alert('Material ini sudah ada di Material Tambahan. Edit baris yang ada.');
     showLoading('Menyimpan Material Tambahan...');
     const row = [rIdx ? activeWorkspaceData.rapTambahan.find(r => r.rowIndex == rIdx).ID_Tambahan : 'RT-' + new Date().getTime(), pId, nm, sat, hrg, qty, qty * hrg];
