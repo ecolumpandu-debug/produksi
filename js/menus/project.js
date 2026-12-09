@@ -78,6 +78,12 @@ async function hapusProject(rowIndex) {
     }
 }
 
+// ---------- Project ID otomatis: PRJ-<tahun 2 digit>-<nomor>. Tahun = tanggal pembuatan (WIB); nomor melanjutkan nomor tertinggi lintas tahun. ----------
+function tahunDuaDigitProject(tgl) { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', year: '2-digit' }).format(tgl || new Date()); }
+function idProjectBerikut(daftar, tgl) {
+    let maks = 0; (daftar || []).forEach(p => { const m = /^PRJ-\d{2}-(\d+)$/.exec(String((p && p.Project_ID) || '').trim()); if (m) maks = Math.max(maks, parseInt(m[1], 10)); });
+    return 'PRJ-' + tahunDuaDigitProject(tgl) + '-' + String(maks + 1).padStart(3, '0');
+}
 function openModalProject(isEdit, pId) {
     if(isEdit) {
         let d = currentProjectData.find(x => x.Project_ID === pId);
@@ -89,6 +95,7 @@ function openModalProject(isEdit, pId) {
         try { document.getElementById('p-mulai').value = (d.Tanggal_Mulai||'').split('T')[0]; document.getElementById('p-selesai').value = (d.Tanggal_Target||'').split('T')[0]; } catch(e){}
     } else {
         ['p-rowIndex','p-id','p-brand','p-pic','p-kontak','p-nama','p-alamat','p-mulai','p-selesai'].forEach(id => document.getElementById(id).value = "");
+        document.getElementById('p-id').value = idProjectBerikut(currentProjectData);
         pilihPicProject('');
         document.getElementById('p-status').value = "Draft";
     }
@@ -101,8 +108,11 @@ async function saveProject() {
     if(document.getElementById('p-pic-cari').value.trim() && !r[9]) return alert("PIC belum dipilih. Ketik nama PIC lalu klik hasil pencariannya, atau kosongkan kolom PIC.");
     closeModal('modal-Project'); showLoading("Menyimpan...");
     const idx = document.getElementById('p-rowIndex').value;
+    if (!idx) {   // project baru: hitung ulang nomor dari data terbaru agar tidak bentrok bila orang lain baru menambah project
+        try { const baru = await apiGet('getSheetData', '&sheetName=Data_Project'); if (baru && baru.success) r[0] = idProjectBerikut(baru.data); } catch (e) { /* pakai nomor dari form */ }
+    }
     const res = idx ? await apiUpdateMaster('Data_Project', idx, r) : await apiSaveMaster('Data_Project', r);
-    if(res.success) loadProjectData(); else { hideLoading(); alert(res.message); }
+    if(res.success) loadProjectData(); else { hideLoading(); alert(/duplicate|sudah ada|23505/i.test(String(res.message || '')) ? 'Nomor Project ID bentrok dengan project lain yang baru ditambahkan. Klik Tambah Project lagi untuk mendapat nomor baru.' : res.message); }
 }
 
 
@@ -165,7 +175,7 @@ function bukaDetailProject(pId) {
             <h3 id="modal-title-project" class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Form Project</h3>
             <input type="hidden" id="p-rowIndex">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                <div><label class="block text-sm text-gray-600 mb-1">Project ID</label><input type="text" id="p-id" class="w-full border p-2 rounded focus:outline-blue-500"></div>
+                <div><label class="block text-sm text-gray-600 mb-1">Project ID</label><input type="text" id="p-id" readonly title="Project ID dibuat otomatis" class="w-full border p-2 rounded bg-gray-100 text-gray-600 cursor-not-allowed"></div>
                 <div><label class="block text-sm text-gray-600 mb-1">Brand</label><input type="text" id="p-brand" class="w-full border p-2 rounded focus:outline-blue-500"></div>
                 <div><label class="block text-sm text-gray-600 mb-1">Nama PIC Klien</label><input type="text" id="p-pic" class="w-full border p-2 rounded focus:outline-blue-500"></div>
                 <div><label class="block text-sm text-gray-600 mb-1">Kontak Klien (WA)</label><input type="text" id="p-kontak" class="w-full border p-2 rounded focus:outline-blue-500"></div>
