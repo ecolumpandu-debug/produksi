@@ -166,7 +166,7 @@ function cariPicRap(p) {
 function ambilJasaPicRap(p, kat, nama) {
     if (kat !== 'Jasa') return { jenis: '', picId: '' };
     const jenis = document.getElementById(p + '-jenis').value || jenisDariMasterRap(nama);
-    if (!jenis) return { error: 'Pilih nama jasa dari daftar Master Jasa supaya jenis jasa (Harian/Borongan/Vendor) dan PIC-nya terbaca.' };
+    if (!jenis) return { error: 'Silakan pilih dari daftar jasa. Jika tidak ada, silakan hubungi Kepala Produksi.' };
     if (jenis === 'Jasa Borongan') return picProjectRap() ? { jenis, picId: '' } : { error: 'Project ini belum punya PIC. Isi PIC di menu Project dulu, baru tambah Jasa Borongan.' };
     const id = document.getElementById(p + '-pic-id').value, pc = id ? picByIdRap(id) : null;
     if (!pc) return { error: `Pilih ${KAT_PIC_JENIS_RAP[jenis]} dari daftar (ketik nama lalu klik).` };
