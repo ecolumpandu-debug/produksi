@@ -67,6 +67,7 @@ function tampilkanBarisRa() {
 }
 
 function resetFormRa() { ['ra-nama','ra-harga','ra-harga-display','ra-qty','ra-satuan','ra-rowIndex'].forEach(id => document.getElementById(id).value = ''); aturPicRap('ra', null); document.getElementById('ra-nama').dataset.jasa = ''; document.getElementById('btn-simpan-ra').innerText = "Simpan"; document.getElementById('btn-simpan-ra').className = "w-full bg-indigo-600 text-white font-bold py-2 rounded text-sm"; }
+const PESAN_MATERIAL_BARU_RA = 'Silakan pilih dari daftar material. Jika tidak ada, silakan tambah di menu Data Master > Material.';
 function liveSearchRa() {
     const inp = document.getElementById('ra-nama').value.toLowerCase(), kat = document.getElementById('ra-kategori').value, ul = document.getElementById('ra-search'); ul.innerHTML = '';
     const elNama = document.getElementById('ra-nama');
@@ -84,12 +85,17 @@ function liveSearchRa() {
             let li = document.createElement('li'); li.className = "p-2 border-b cursor-pointer hover:bg-indigo-100 text-sm"; li.innerHTML = `<strong>${n}</strong> <span class="text-xs">(Rp ${h.toLocaleString('id-ID')} / ${s})</span>${jn ? ' ' + badgeJenisRap(jn) : ''}`;
             li.onclick = () => { document.getElementById('ra-nama').value = n; document.getElementById('ra-harga').value = h; document.getElementById('ra-harga-display').value = 'Rp ' + h.toLocaleString('id-ID'); document.getElementById('ra-satuan').value = s; ul.classList.add('hidden'); if (jn) { aturPicRap('ra', jn); document.getElementById('ra-nama').dataset.jasa = n; } document.getElementById('ra-qty').focus(); }; ul.appendChild(li);
         });
+    } else if (kat === 'Material') {   // tidak ada yang cocok: arahkan ke Data Master
+        ul.classList.remove('hidden');
+        ul.innerHTML = `<li class="p-2 text-sm text-red-700 bg-red-50"><i class="fas fa-exclamation-triangle mr-1"></i>${PESAN_MATERIAL_BARU_RA}</li>`;
     }
 }
 async function simpanItemRa() {
     const rIdx = document.getElementById('ra-rowIndex').value, pId = activeWorkspaceData.projectInfo.Project_ID, kat = document.getElementById('ra-kategori').value, nm = document.getElementById('ra-nama').value, qty = parseFloat(document.getElementById('ra-qty').value)||0, hrg = parseFloat(document.getElementById('ra-harga').value)||0, sat = document.getElementById('ra-satuan').value; 
     if(!nm || qty<=0) return alert("Nama dan Qty wajib diisi!");
     const jp = ambilJasaPicRap('ra', kat, nm); if (jp.error) return alert(jp.error);
+    const barisLama = rIdx ? activeWorkspaceData.rapAwal.find(r => r.rowIndex == rIdx) : null;   // baris lama dengan nama yang tidak diubah tetap boleh diedit (qty/harga)
+    if (kat === 'Material' && !masterMaterial.some(i => i.Nama_Item === nm) && !(barisLama && barisLama.Nama_Item === nm)) return alert(PESAN_MATERIAL_BARU_RA);
     showLoading("Menyimpan Item...");
     const row = [rIdx ? activeWorkspaceData.rapAwal.find(r=>r.rowIndex==rIdx).ID_RAP : "RA-"+new Date().getTime(), pId, kat, nm, sat, hrg, qty, qty*hrg, jp.jenis, jp.picId];
     const res = rIdx ? await apiUpdateMaster('Data_RAP_Awal', rIdx, row) : await apiSaveMaster('Data_RAP_Awal', row);
