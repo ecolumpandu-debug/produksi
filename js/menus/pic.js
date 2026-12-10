@@ -77,7 +77,7 @@ function isiTabelPic() {
     const kolom = adalah ? 5 : 5, tdKosong = '<span class="text-gray-300">-</span>';
     tb.innerHTML = rows.length ? rows.map(p => {
         const id = adalah ? p.PIC_ID : p[k.pk];
-        const aksi = ubah ? `<td class="p-3 text-center whitespace-nowrap">${adalah ? '' : `<button onclick="lihatOrangPic('${escPic(id)}')" class="btn-lihat-pic bg-blue-500 text-white px-2 py-1.5 rounded text-xs mx-0.5" title="Lihat detail"><i class="fas fa-eye"></i></button>`}<button onclick="bukaFormPic('${escPic(id)}')" class="btn-edit-pic bg-yellow-500 text-white px-2 py-1.5 rounded text-xs mx-0.5" title="Edit"><i class="fas fa-edit"></i></button><button onclick="hapusPic('${escPic(id)}')" class="btn-hapus-pic bg-red-500 text-white px-2 py-1.5 rounded text-xs mx-0.5" title="Hapus"><i class="fas fa-trash"></i></button></td>` : '';
+        const aksi = ubah ? `<td class="p-3 text-center whitespace-nowrap"><button onclick="lihatOrangPic('${escPic(id)}')" class="btn-lihat-pic bg-blue-500 text-white px-2 py-1.5 rounded text-xs mx-0.5" title="Lihat detail"><i class="fas fa-eye"></i></button><button onclick="bukaFormPic('${escPic(id)}')" class="btn-edit-pic bg-yellow-500 text-white px-2 py-1.5 rounded text-xs mx-0.5" title="Edit"><i class="fas fa-edit"></i></button><button onclick="hapusPic('${escPic(id)}')" class="btn-hapus-pic bg-red-500 text-white px-2 py-1.5 rounded text-xs mx-0.5" title="Hapus"><i class="fas fa-trash"></i></button></td>` : '';
         return adalah
             ? `<tr class="border-b hover:bg-indigo-50"><td class="p-3 text-gray-400 text-xs">${escPic(id)}</td><td class="p-3 font-semibold text-gray-800">${escPic(p.Nama_PIC)}</td><td class="p-3 text-gray-600">${p.Anggota ? escPic(p.Anggota) : tdKosong}</td><td class="p-3">${p.No_HP ? escPic(p.No_HP) : tdKosong}</td>${aksi}</tr>`
             : `<tr class="border-b hover:bg-indigo-50"><td class="p-3 text-gray-400 text-xs">${escPic(id)}</td><td class="p-3 font-semibold text-gray-800">${escPic(p.Nama_Lengkap)}</td><td class="p-3">${p.No_HP ? escPic(p.No_HP) : tdKosong}</td><td class="p-3 text-gray-600">${p.Alamat_Domisili ? escPic(p.Alamat_Domisili) : tdKosong}</td>${aksi}</tr>`;
@@ -296,6 +296,7 @@ async function simpanOrangPic() {
 }
 
 async function lihatOrangPic(id) {
+    if (kategoriPicAktif === 'PIC') return lihatTimPic(id);
     const k = katPic(kategoriPicAktif), p = dataOrangPic(k.nama).find(x => x[k.pk] === id); if (!p) return;
     const b = (l, v) => `<div class="flex gap-2 py-0.5"><div class="w-44 shrink-0 text-gray-500">${l}</div><div class="font-medium text-gray-800 break-words">${v ? escPic(v) : '<span class="text-gray-300">-</span>'}</div></div>`;
     const ttl = [p.Tempat_Lahir, tglIndoPic(p.Tanggal_Lahir)].filter(Boolean).join(', ');
@@ -351,4 +352,18 @@ async function hapusOrangPic(id) {
     await hapusBerkasFotoPic([p.Foto_Diri, p.Foto_KTP]);
     if (k.nama === 'Tukang') rawTukang = rawTukang.filter(x => x[k.pk] !== id); else rawVendor = rawVendor.filter(x => x[k.pk] !== id);
     gambarPic();
+}
+
+// Detail PIC: tim beserta kontak tiap anggota (dari data Tukang)
+function lihatTimPic(id) {
+    const p = rawPic.find(x => x.PIC_ID === id); if (!p) return;
+    const posisi = [['Kepala Tukang', p.Kepala_ID], ['Kenek 1', p.Kenek1_ID], ['Kenek 2', p.Kenek2_ID], ['Kenek 3', p.Kenek3_ID]];
+    const kartu = posisi.map(([label, tid]) => {
+        const t = tid ? rawTukang.find(x => x.Tukang_ID === tid) : null;
+        const isi = t ? `<div class="font-semibold text-gray-800">${escPic(t.Nama_Lengkap)} <span class="text-xs text-gray-400 font-normal">${escPic(t.Tukang_ID)}</span></div><div class="text-gray-600">${t.No_HP ? escPic(t.No_HP) : '<span class="text-gray-300">-</span>'}</div><div class="text-gray-500 text-xs">${t.Alamat_Domisili ? escPic(t.Alamat_Domisili) : ''}</div>` : '<div class="text-gray-300 italic">Kosong</div>';
+        return `<div class="border rounded p-3 ${t ? 'bg-white' : 'bg-gray-50'}"><div class="text-xs font-bold text-teal-700 mb-1">${label}</div>${isi}</div>`;
+    }).join('');
+    document.getElementById('lihat-orang-judul').textContent = `PIC: ${p.Nama_PIC}`;
+    document.getElementById('lihat-orang-isi').innerHTML = `<div class="text-xs text-gray-500 mb-2">ID ${escPic(p.PIC_ID)}</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${kartu}</div>`;
+    document.getElementById('modal-lihat-orang').style.display = 'flex';
 }
