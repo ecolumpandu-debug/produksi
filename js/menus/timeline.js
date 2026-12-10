@@ -58,7 +58,7 @@ let rawTimelineData = [];
 let picMapTl = {}, picListTl = [];
 async function muatPicTl() {
     picMapTl = {}; picListTl = [];
-    try { const r = await sbKlien().from('Master_PIC').select('PIC_ID,Nama_PIC,Kategori'); picListTl = r.data || []; picListTl.forEach(p => { picMapTl[p.PIC_ID] = p.Nama_PIC; }); } catch (e) { /* tabel PIC belum ada: kolom PIC tetap "-" */ }
+    try { const r = await sbKlien().from('Master_PIC').select('PIC_ID,Nama_PIC'); picListTl = r.data || []; picListTl.forEach(p => { picMapTl[p.PIC_ID] = p.Nama_PIC; }); } catch (e) { /* tabel PIC belum ada: kolom PIC tetap "-" */ }
 }
 const picAdaTl = id => !!id && picListTl.some(p => p.PIC_ID === id);
 
@@ -85,10 +85,10 @@ function projectTampilTl() {
 }
 function isiDropdownPicTl() {
     const el = document.getElementById('filter-pic'); if (!el) return;
-    const aktif = projectAktifTl(), semuaPic = picListTl.slice().sort((a, b) => ['PIC Borongan', 'PIC Harian', 'PIC Vendor'].indexOf(a.Kategori) - ['PIC Borongan', 'PIC Harian', 'PIC Vendor'].indexOf(b.Kategori) || String(a.Nama_PIC).localeCompare(String(b.Nama_PIC), 'id'));
+    const aktif = projectAktifTl(), semuaPic = picListTl.slice().sort((a, b) => String(a.Nama_PIC).localeCompare(String(b.Nama_PIC), 'id'));
     if (filterPicTl && filterPicTl !== '__none' && !semuaPic.some(p => p.PIC_ID === filterPicTl)) filterPicTl = '';
     const n = id => aktif.filter(p => p.PIC_ID === id).length;
-    el.innerHTML = `<option value="">Semua PIC (${aktif.length})</option>` + semuaPic.map(p => `<option value="${escTl(p.PIC_ID)}">${escTl(p.Nama_PIC)} - ${escTl(String(p.Kategori || '').replace('PIC ', ''))} (${n(p.PIC_ID)})</option>`).join('')
+    el.innerHTML = `<option value="">Semua PIC (${aktif.length})</option>` + semuaPic.map(p => `<option value="${escTl(p.PIC_ID)}">${escTl(p.Nama_PIC)} (${n(p.PIC_ID)})</option>`).join('')
         + `<option value="__none">Tanpa PIC (${aktif.filter(p => !picAdaTl(p.PIC_ID)).length})</option>`;
     el.value = filterPicTl;
 }

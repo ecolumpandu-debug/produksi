@@ -110,15 +110,21 @@ function renderHeaderWS(title, kembaliKe) {
 // Harian dan Vendor menyimpan PIC_ID per baris jasa. Material dan Operasional tidak punya jenis maupun PIC.
 // =========================================================================
 const JENIS_JASA_RAP = ['Jasa Harian', 'Jasa Borongan', 'Jasa Vendor'];
-const KAT_PIC_JENIS_RAP = { 'Jasa Harian': 'PIC Harian', 'Jasa Borongan': 'PIC Borongan', 'Jasa Vendor': 'PIC Vendor' };
+const PIHAK_JENIS_RAP = { 'Jasa Harian': 'PIC', 'Jasa Vendor': 'Vendor' };   // Harian memilih PIC (tim), Vendor memilih Vendor, Borongan mengikuti PIC project
 const WARNA_JENIS_RAP = { 'Jasa Harian': 'bg-teal-100 text-teal-800', 'Jasa Borongan': 'bg-indigo-100 text-indigo-800', 'Jasa Vendor': 'bg-orange-100 text-orange-800' };
 const jenisJasaRap = r => JENIS_JASA_RAP.indexOf(r.Jenis_Jasa) !== -1 ? r.Jenis_Jasa : 'Jasa Borongan';   // data tanpa jenis dianggap Borongan
 const picListRap = () => (activeWorkspaceData && activeWorkspaceData.picList) || [];
 const picByIdRap = id => picListRap().find(p => p.PIC_ID === id) || null;
+const vendorListRap = () => (activeWorkspaceData && activeWorkspaceData.vendorList) || [];
+const vendorByIdRap = id => vendorListRap().find(v => v.Vendor_ID === id) || null;
+// ID pihak yang tersimpan di baris jasa: Vendor_ID untuk Jasa Vendor, PIC_ID untuk Jasa Harian.
+const refPihakRap = r => jenisJasaRap(r) === 'Jasa Vendor' ? r.Vendor_ID : r.PIC_ID;
 function picProjectRap() { const p = activeWorkspaceData && activeWorkspaceData.projectInfo; return p && p.PIC_ID ? picByIdRap(p.PIC_ID) : null; }
 // Nama PIC untuk satu baris jasa: Borongan = PIC project (kategori apa pun); Harian/Vendor = PIC pada baris. '' bila belum ada.
 function picNamaRap(r) {
-    const jenis = jenisJasaRap(r), p = jenis === 'Jasa Borongan' ? picProjectRap() : picByIdRap(r.PIC_ID);
+    const jenis = jenisJasaRap(r);
+    if (jenis === 'Jasa Vendor') { const v = vendorByIdRap(r.Vendor_ID); return v ? v.Nama_Lengkap : ''; }
+    const p = jenis === 'Jasa Borongan' ? picProjectRap() : picByIdRap(r.PIC_ID);
     return p ? p.Nama_PIC : '';
 }
 function badgeJenisRap(jenis) { return `<span class="inline-block px-2 py-0.5 rounded text-xs font-semibold ${WARNA_JENIS_RAP[jenis] || ''}">${escRap(jenis)}</span>`; }
@@ -149,27 +155,27 @@ function aturPicRap(p, jenis, picId) {
             : `${badgeJenisRap(jenis)} <span class="ml-1 text-amber-700"><i class="fas fa-exclamation-triangle"></i> Project ini belum punya PIC. Isi dulu di menu Project agar PIC muncul.</span>`;
         return;
     }
-    kotak.classList.remove('hidden'); g(p + '-pic-label').innerHTML = `${badgeJenisRap(jenis)} <span class="text-red-600">Pilih ${KAT_PIC_JENIS_RAP[jenis]}</span>`;
-    if (picId) { const pc = picByIdRap(picId); if (pc) { g(p + '-pic-id').value = pc.PIC_ID; g(p + '-pic-cari').value = pc.Nama_PIC; } }
+    kotak.classList.remove('hidden'); g(p + '-pic-label').innerHTML = `${badgeJenisRap(jenis)} <span class="text-red-600">Pilih ${PIHAK_JENIS_RAP[jenis]}</span>`;
+    if (picId) { const pc = jenis === 'Jasa Vendor' ? vendorByIdRap(picId) : picByIdRap(picId); if (pc) { g(p + '-pic-id').value = picId; g(p + '-pic-cari').value = pc.Nama_PIC || pc.Nama_Lengkap; } }
 }
 function cariPicRap(p) {
     const jenis = document.getElementById(p + '-jenis').value, ul = document.getElementById(p + '-pic-list'), kw = document.getElementById(p + '-pic-cari').value.trim().toLowerCase();
     document.getElementById(p + '-pic-id').value = '';   // mengetik ulang membatalkan pilihan sebelumnya
     ul.innerHTML = ''; if (!jenis || jenis === 'Jasa Borongan') { ul.classList.add('hidden'); return; }
-    const kat = KAT_PIC_JENIS_RAP[jenis], fil = picListRap().filter(x => x.Kategori === kat && (!kw || String(x.Nama_PIC || '').toLowerCase().includes(kw)));
+    const vendor = jenis === 'Jasa Vendor', semua = vendor ? vendorListRap() : picListRap(), nm = x => vendor ? x.Nama_Lengkap : x.Nama_PIC, kode = x => vendor ? x.Vendor_ID : x.PIC_ID;
+    const fil = semua.filter(x => !kw || String(nm(x) || '').toLowerCase().includes(kw)), pihak = PIHAK_JENIS_RAP[jenis];
     ul.classList.remove('hidden');
-    if (!fil.length) { ul.innerHTML = `<li class="p-2 text-gray-500">${picListRap().some(x => x.Kategori === kat) ? 'Tidak ada PIC yang cocok.' : 'Belum ada ' + kat + '. Tambah dulu di Data Master > PIC.'}</li>`; return; }
-    fil.forEach(x => { const li = document.createElement('li'); li.className = 'p-2 border-b cursor-pointer hover:bg-indigo-100'; li.innerHTML = `<strong>${escRap(x.Nama_PIC)}</strong> <span class="text-xs text-gray-500">${escRap(x.No_HP || '')}</span>`;
-        li.onclick = () => { document.getElementById(p + '-pic-id').value = x.PIC_ID; document.getElementById(p + '-pic-cari').value = x.Nama_PIC; ul.classList.add('hidden'); }; ul.appendChild(li); });
+    if (!fil.length) { ul.innerHTML = `<li class="p-2 text-gray-500">${semua.length ? 'Tidak ada ' + pihak + ' yang cocok.' : 'Belum ada ' + pihak + '. Tambah dulu di Data Master > PIC.'}</li>`; return; }
+    fil.forEach(x => { const li = document.createElement('li'); li.className = 'p-2 border-b cursor-pointer hover:bg-indigo-100'; li.innerHTML = `<strong>${escRap(nm(x))}</strong> <span class="text-xs text-gray-500">${escRap(vendor ? (x.No_HP || '') : (x.Anggota ? '+ ' + x.Anggota : (x.No_HP || '')))}</span>`;
+        li.onclick = () => { document.getElementById(p + '-pic-id').value = kode(x); document.getElementById(p + '-pic-cari').value = nm(x); ul.classList.add('hidden'); }; ul.appendChild(li); });
 }
-// Hasil: { jenis, picId } untuk baris yang disimpan, atau { error } bila belum lengkap. kat = kategori baris ('Jasa' / lainnya).
+// Hasil: { jenis, picId, vendorId } untuk baris yang disimpan, atau { error } bila belum lengkap. kat = kategori baris ('Jasa' / lainnya).
 function ambilJasaPicRap(p, kat, nama) {
-    if (kat !== 'Jasa') return { jenis: '', picId: '' };
+    if (kat !== 'Jasa') return { jenis: '', picId: '', vendorId: '' };
     const jenis = document.getElementById(p + '-jenis').value || jenisDariMasterRap(nama);
     if (!jenis) return { error: 'Silakan pilih dari daftar jasa. Jika tidak ada, silakan hubungi Kepala Produksi.' };
-    if (jenis === 'Jasa Borongan') return picProjectRap() ? { jenis, picId: '' } : { error: 'Project ini belum punya PIC. Isi PIC di menu Project dulu, baru tambah Jasa Borongan.' };
-    const id = document.getElementById(p + '-pic-id').value, pc = id ? picByIdRap(id) : null;
-    if (!pc) return { error: `Pilih ${KAT_PIC_JENIS_RAP[jenis]} dari daftar (ketik nama lalu klik).` };
-    if (pc.Kategori !== KAT_PIC_JENIS_RAP[jenis]) return { error: `${jenis} hanya boleh memakai ${KAT_PIC_JENIS_RAP[jenis]}.` };
-    return { jenis, picId: id };
+    if (jenis === 'Jasa Borongan') return picProjectRap() ? { jenis, picId: '', vendorId: '' } : { error: 'Project ini belum punya PIC. Isi PIC di menu Project dulu, baru tambah Jasa Borongan.' };
+    const id = document.getElementById(p + '-pic-id').value;
+    if (jenis === 'Jasa Vendor') return id && vendorByIdRap(id) ? { jenis, picId: '', vendorId: id } : { error: 'Pilih Vendor dari daftar (ketik nama lalu klik).' };
+    return id && picByIdRap(id) ? { jenis, picId: id, vendorId: '' } : { error: 'Pilih PIC dari daftar (ketik nama lalu klik).' };
 }

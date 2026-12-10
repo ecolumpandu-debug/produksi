@@ -100,7 +100,7 @@ async function simpanItemRa() {
     if (!adaDiMasterRa(kat, nm) && !(barisLama && barisLama.Nama_Item === nm)) return alert(pesanTidakAdaRa(kat));
     const jp = ambilJasaPicRap('ra', kat, nm); if (jp.error) return alert(jp.error);
     showLoading("Menyimpan Item...");
-    const row = [rIdx ? activeWorkspaceData.rapAwal.find(r=>r.rowIndex==rIdx).ID_RAP : "RA-"+new Date().getTime(), pId, kat, nm, sat, hrg, qty, qty*hrg, jp.jenis, jp.picId];
+    const row = [rIdx ? activeWorkspaceData.rapAwal.find(r=>r.rowIndex==rIdx).ID_RAP : "RA-"+new Date().getTime(), pId, kat, nm, sat, hrg, qty, qty*hrg, jp.jenis, jp.picId, jp.vendorId];
     const res = rIdx ? await apiUpdateMaster('Data_RAP_Awal', rIdx, row) : await apiSaveMaster('Data_RAP_Awal', row);
     if(res.success) bukaWorkspaceRAP('RAP_Awal', pId); else { hideLoading(); alert(res.message); }
 }
@@ -108,7 +108,7 @@ function editItemRa(rIdx) {
     const d = activeWorkspaceData.rapAwal.find(r => r.rowIndex == rIdx);
     document.getElementById('ra-rowIndex').value = d.rowIndex; document.getElementById('ra-kategori').value = d.Kategori; document.getElementById('ra-nama').value = d.Nama_Item; 
     let hrg = parseFloat(d.Harga_Satuan)||0; document.getElementById('ra-harga').value = hrg; document.getElementById('ra-harga-display').value = 'Rp '+hrg.toLocaleString('id-ID'); document.getElementById('ra-qty').value = d.Qty; document.getElementById('ra-satuan').value = d.Satuan;
-    if (d.Kategori === 'Jasa') { aturPicRap('ra', jenisJasaRap(d), d.PIC_ID); document.getElementById('ra-nama').dataset.jasa = d.Nama_Item; }
+    if (d.Kategori === 'Jasa') { aturPicRap('ra', jenisJasaRap(d), refPihakRap(d)); document.getElementById('ra-nama').dataset.jasa = d.Nama_Item; }
     document.getElementById('btn-simpan-ra').innerText = "Update"; document.getElementById('btn-simpan-ra').className = "w-full bg-orange-500 text-white font-bold py-2 rounded text-sm";
 }
 async function hapusItemRa(rIdx) { if(confirm("Hapus item rencana ini?")) { showLoading("Menghapus..."); const res = await apiDeleteMaster('Data_RAP_Awal', rIdx); if(res.success) bukaWorkspaceRAP('RAP_Awal', activeWorkspaceData.projectInfo.Project_ID); else { hideLoading(); alert(res.message); } } }

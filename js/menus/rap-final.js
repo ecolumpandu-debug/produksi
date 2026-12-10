@@ -39,7 +39,7 @@ function bukaModalJasaOps(isEdit, rIdx = null) {
         document.getElementById('jo-qty').value = d.Qty;
         document.getElementById('jo-satuan').value = d.Satuan;
         document.getElementById('jo-nama').dataset.jasa = d.Nama_Item;
-        if (d.Kategori === 'Jasa') aturPicRap('jo', jenisJasaRap(d), d.PIC_ID); else aturPicRap('jo', null);
+        if (d.Kategori === 'Jasa') aturPicRap('jo', jenisJasaRap(d), refPihakRap(d)); else aturPicRap('jo', null);
         document.getElementById('jo-harga').value = parseFloat(d.Harga_Satuan) || 0;
         document.getElementById('btn-simpan-jo').innerText = "Update Data";
         document.getElementById('btn-simpan-jo').className = "bg-orange-500 hover:bg-orange-600 text-white px-4 py-1.5 rounded shadow font-bold";
@@ -80,7 +80,7 @@ async function simpanJasaOps() {
     
     showLoading(rIdx ? "Memperbarui Data..." : "Menyimpan Data Aktual...");
     const idF = rIdx ? activeWorkspaceData.rapFinalManual.find(r=>r.rowIndex==rIdx).ID_Final : "F-"+new Date().getTime();
-    const rowData = [idF, pId, kat, nm, sat, h, q, q*h, jp.jenis, jp.picId];
+    const rowData = [idF, pId, kat, nm, sat, h, q, q*h, jp.jenis, jp.picId, jp.vendorId];
     
     const res = rIdx ? await apiUpdateMaster('Data_RAP_Final', rIdx, rowData) : await apiSaveMaster('Data_RAP_Final', rowData);
     if(res.success) { closeModal('modal-jasa-ops'); bukaWorkspaceRAP('RAP_Final', pId); } else { hideLoading(); alert(res.message); }

@@ -23,7 +23,7 @@ let daftarPicProject = null;   // isi Master_PIC; null = tabel PIC belum dibuat
 const escPrj = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const picById = id => (daftarPicProject || []).find(p => p.PIC_ID === id);
 async function muatPicProject() {
-    try { const r = await sbKlien().from('Master_PIC').select('PIC_ID,Kategori,Nama_PIC,No_HP,Alamat').order('Nama_PIC', { ascending: true }); daftarPicProject = r.error ? null : (r.data || []); }
+    try { const r = await sbKlien().from('Master_PIC').select('PIC_ID,Nama_PIC,Anggota,No_HP,Alamat').order('Nama_PIC', { ascending: true }); daftarPicProject = r.error ? null : (r.data || []); }
     catch (e) { daftarPicProject = null; }
 }
 
@@ -118,13 +118,13 @@ async function saveProject() {
 
 // ---------- Kolom PIC di form: kotak pencarian (ketik, lalu pilih dari hasil) ----------
 function picNamaProject(id) { const p = picById(id); return p ? p.Nama_PIC : ''; }
-function labelPicProject(p) { return p.Nama_PIC + ' (' + p.Kategori + ')'; }
+function labelPicProject(p) { return p.Nama_PIC; }
 function pilihPicProject(id) {
     const p = id ? picById(id) : null, cari = document.getElementById('p-pic-cari'), hasil = document.getElementById('p-pic-hasil');
     document.getElementById('p-pic-id').value = id || '';
     cari.value = p ? labelPicProject(p) : (id ? id : '');
     cari.disabled = daftarPicProject === null;
-    cari.placeholder = daftarPicProject === null ? 'Tabel PIC belum dibuat (jalankan supabase-master-pic.sql)' : 'Ketik nama PIC untuk mencari...';
+    cari.placeholder = daftarPicProject === null ? 'Tabel PIC belum siap (jalankan supabase-tukang-vendor-pic.sql)' : 'Ketik nama PIC untuk mencari...';
     document.getElementById('p-pic-hapus').style.display = id ? '' : 'none';
     hasil.style.display = 'none'; hasil.innerHTML = '';
 }
@@ -134,8 +134,8 @@ function cariPicProject() {
     document.getElementById('p-pic-hapus').style.display = 'none';
     const kw = cari.value.trim().toLowerCase();
     if (!kw || !daftarPicProject) { hasil.style.display = 'none'; hasil.innerHTML = ''; return; }
-    const cocok = daftarPicProject.filter(p => [p.Nama_PIC, p.Kategori, p.No_HP, p.PIC_ID].join(' ').toLowerCase().includes(kw)).slice(0, 8);
-    hasil.innerHTML = cocok.length ? cocok.map(p => `<div class="p-2 hover:bg-indigo-50 cursor-pointer border-b last:border-0 pic-hasil-item" data-id="${escPrj(p.PIC_ID)}" onmousedown="event.preventDefault(); pilihPicProject(this.dataset.id)"><span class="font-semibold text-gray-800">${escPrj(p.Nama_PIC)}</span> <span class="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">${escPrj(p.Kategori)}</span>${p.No_HP ? `<div class="text-xs text-gray-500">${escPrj(p.No_HP)}</div>` : ''}</div>`).join('') : '<div class="p-2 text-sm text-gray-500 italic">PIC tidak ditemukan. Tambahkan dulu di menu Data Master &gt; PIC (kategori PIC Borongan).</div>';
+    const cocok = daftarPicProject.filter(p => [p.Nama_PIC, p.Anggota, p.No_HP, p.PIC_ID].join(' ').toLowerCase().includes(kw)).slice(0, 8);
+    hasil.innerHTML = cocok.length ? cocok.map(p => `<div class="p-2 hover:bg-indigo-50 cursor-pointer border-b last:border-0 pic-hasil-item" data-id="${escPrj(p.PIC_ID)}" onmousedown="event.preventDefault(); pilihPicProject(this.dataset.id)"><span class="font-semibold text-gray-800">${escPrj(p.Nama_PIC)}</span> ${p.Anggota ? `<span class="text-xs text-gray-500">+ ${escPrj(p.Anggota)}</span>` : ''}${p.No_HP ? `<div class="text-xs text-gray-500">${escPrj(p.No_HP)}</div>` : ''}</div>`).join('') : '<div class="p-2 text-sm text-gray-500 italic">PIC tidak ditemukan. Tambahkan dulu di menu Data Master &gt; PIC.</div>';
     hasil.style.display = 'block';
 }
 function tutupHasilPicProject() { const h = document.getElementById('p-pic-hasil'); if (h) h.style.display = 'none'; }
@@ -151,7 +151,7 @@ function bukaDetailProject(pId) {
     let picHtml;
     if (!r.PIC_ID) picHtml = '<div class="text-sm text-gray-400 italic">Belum ada PIC. Pilih lewat tombol Edit project.</div>';
     else if (!pic) picHtml = `<div class="text-sm text-gray-500">${escPrj(r.PIC_ID)} (data PIC tidak ditemukan)</div>`;
-    else picHtml = baris('Nama', escPrj(pic.Nama_PIC)) + baris('Kategori', escPrj(pic.Kategori)) + baris('No. HP', pic.No_HP ? escPrj(pic.No_HP) : '-') + baris('Alamat', pic.Alamat ? escPrj(pic.Alamat) : '-');
+    else picHtml = baris('Nama', escPrj(pic.Nama_PIC)) + baris('Kenek', pic.Anggota ? escPrj(pic.Anggota) : '-') + baris('No. HP', pic.No_HP ? escPrj(pic.No_HP) : '-') + baris('Alamat', pic.Alamat ? escPrj(pic.Alamat) : '-');
     document.getElementById('detail-project-isi').innerHTML = `
         <div class="text-lg font-bold text-indigo-700 mb-0.5">${escPrj(r.Nama_PIC_Klien || '-')}</div>
         <div class="text-sm text-gray-500 mb-3">${escPrj(r.Project_ID)} &middot; ${escPrj(r.Nama_Project || '-')}</div>
