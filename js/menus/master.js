@@ -28,13 +28,15 @@ async function renderMenuMaster(menuName) {
     showLoading(`Memuat Master ${config.title}...`);
     const res = await apiGet('getSheetData', `&sheetName=${config.sheetName}`);
     hideLoading();
-    if(res.success) { rawMasterData = res.data; filteredMasterData = res.data; currentPageMaster = 1; filterKategoriMaster = ''; renderMasterPage(); }
+    if(res.success) { rawMasterData = res.data; filteredMasterData = res.data; currentPageMaster = 1; filterKategoriMaster = (masterConfig[currentMasterMenu].pilihan ? Object.values(masterConfig[currentMasterMenu].pilihan)[0][0] : ''); renderMasterPage(); }
     else alert("Gagal memuat Data Master!");
 }
 
 function renderMasterPage() {
     let config = masterConfig[currentMasterMenu];
-    let html = `<div class="mb-4 flex justify-between items-center"><button onclick="openModalMaster(false)" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded shadow"><i class="fas fa-plus mr-2"></i>Tambah ${config.title}</button>${config.pilihan ? `<select id="filter-kategori-master" onchange="filterKategoriMaster = this.value; cariMasterList()" class="border border-gray-300 p-2 rounded-lg bg-white text-sm ml-auto mr-3"><option value="">Semua ${Object.keys(config.pilihan)[0]}</option>${config.pilihan[Object.keys(config.pilihan)[0]].map(o => `<option value="${escMaster(o)}" ${o === filterKategoriMaster ? 'selected' : ''}>${escMaster(o)}</option>`).join('')}</select>` : ''}<div class="relative"><i class="fas fa-search absolute left-3 top-2.5 text-gray-400"></i><input type="text" id="search-master" onkeyup="cariMasterList()" placeholder="Cari data..." class="pl-10 border border-gray-300 p-2 rounded-lg w-72 text-sm focus:outline-indigo-500" autocomplete="off"></div></div><div class="bg-white rounded-lg shadow overflow-hidden flex flex-col"><div class="overflow-x-auto"><table class="min-w-full text-left border-collapse"><thead><tr class="bg-gray-800 text-white text-sm">`;
+    const kolTab = config.pilihan ? Object.keys(config.pilihan)[0] : null;
+    if (kolTab) { filteredMasterData = rawMasterData.filter(r => r[kolTab] === filterKategoriMaster); currentPageMaster = 1; }
+    let html = `<div class="mb-4 flex justify-between items-center"><button onclick="openModalMaster(false)" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded shadow"><i class="fas fa-plus mr-2"></i>Tambah ${config.title}</button><div class="relative"><i class="fas fa-search absolute left-3 top-2.5 text-gray-400"></i><input type="text" id="search-master" onkeyup="cariMasterList()" placeholder="Cari data..." class="pl-10 border border-gray-300 p-2 rounded-lg w-72 text-sm focus:outline-indigo-500" autocomplete="off"></div></div>${htmlTabMaster(config)}<div class="bg-white rounded-lg shadow overflow-hidden flex flex-col"><div class="overflow-x-auto"><table class="min-w-full text-left border-collapse"><thead><tr class="bg-gray-800 text-white text-sm">`;
     config.headers.forEach(h => html += `<th class="p-3">${h}</th>`);
     html += `<th class="p-3 text-center">Aksi</th></tr></thead><tbody id="tbody-master"></tbody></table></div><div id="pagination-master" class="p-3 bg-white border-t border-gray-200 flex justify-between items-center text-sm text-gray-600"></div></div>`;
     document.getElementById('main-content').innerHTML = html;
@@ -67,6 +69,16 @@ function renderTbodyMaster() {
     if(pag) pag.innerHTML = totalPages <= 1 ? `<div class="text-gray-500 w-full text-center">Semua data ditampilkan</div>` : `<div>Halaman <span class="font-bold">${currentPageMaster}</span> dari ${totalPages}</div><div class="flex gap-2"><button onclick="changePageMaster(-1)" class="px-3 py-1 border rounded bg-white hover:bg-gray-100" ${currentPageMaster===1?'disabled':''}>Prev</button><button onclick="changePageMaster(1)" class="px-3 py-1 border rounded bg-white hover:bg-gray-100" ${currentPageMaster===totalPages?'disabled':''}>Next</button></div>`;
 }
 
+// Kolom bertipe pilihan (Kategori Jasa) ditampilkan sebagai tab: Jasa Harian | Jasa Borongan | Jasa Vendor
+function htmlTabMaster(config) {
+    if (!config.pilihan) return '';
+    const kol = Object.keys(config.pilihan)[0];
+    return `<div id="tab-master" class="flex gap-1 border-b border-gray-200 mb-3 overflow-x-auto">${config.pilihan[kol].map(o => {
+        const n = rawMasterData.filter(r => r[kol] === o).length, aktif = o === filterKategoriMaster;
+        return `<button type="button" data-tab="${escMaster(o)}" onclick="pilihTabMaster(this.dataset.tab)" class="tab-master px-4 py-2 text-sm font-semibold whitespace-nowrap border-b-2 -mb-px ${aktif ? 'border-indigo-600 text-indigo-700 bg-indigo-50 tab-aktif' : 'border-transparent text-gray-500 hover:text-gray-700'}">${escMaster(o)} <span class="text-xs font-normal text-gray-400">(${n})</span></button>`;
+    }).join('')}</div>`;
+}
+function pilihTabMaster(v) { filterKategoriMaster = v; const c = document.getElementById('search-master'); if (c) c.value = ''; renderMasterPage(); }
 function changePageMaster(dir) { currentPageMaster += dir; renderTbodyMaster(); }
 function cariMasterList() {
     const kw = document.getElementById('search-master').value.toLowerCase(); let config = masterConfig[currentMasterMenu];
@@ -87,6 +99,7 @@ function openModalMaster(isEdit, rowIndex = null) {
         let type = (header.toLowerCase().includes('harga') || header.toLowerCase().includes('tarif') || header.toLowerCase().includes('biaya')) ? 'number' : 'text';
         if(type === 'number' && val !== '') val = val.toString().replace(/[^0-9-]/g, "");
         const opsi = config.pilihan && config.pilihan[config.keys[index]];
+        if (!isEdit && opsi && opsi.includes(filterKategoriMaster)) val = filterKategoriMaster;   // tambah baru: ikut tab yang sedang dibuka
         if (opsi) body.innerHTML += `<div><label class="block text-sm font-semibold text-gray-600 mb-1">${header}</label><select id="m-input-${index}" class="w-full border p-2 rounded focus:outline-blue-500 bg-white"><option value="">-- Pilih ${header.toLowerCase()} --</option>${opsi.map(o => `<option value="${escMaster(o)}" ${o === val ? 'selected' : ''}>${escMaster(o)}</option>`).join('')}</select></div>`;
         else body.innerHTML += `<div><label class="block text-sm font-semibold text-gray-600 mb-1">${header}</label><input type="${type}" id="m-input-${index}" value="${escMaster(val)}" class="w-full border p-2 rounded focus:outline-blue-500"></div>`;
     });
