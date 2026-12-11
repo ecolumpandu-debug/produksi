@@ -10,11 +10,13 @@ let currentPageMaster = 1;
 const ROWS_MASTER = 10;
 let filterKategoriMaster = '';
 // Kolom bertipe pilihan tetap (mis. Kategori Jasa: Harian / Borongan / Vendor): tampil sebagai lencana berwarna, diisi lewat dropdown.
-const WARNA_PILIHAN_MASTER = { 'Jasa Harian': 'teal', 'Jasa Borongan': 'indigo', 'Jasa Vendor': 'orange' };
+const WARNA_PILIHAN_MASTER = { 'Jasa Harian': 'teal', 'Jasa Borongan': 'indigo', 'Jasa Vendor': 'orange', 'Bahan Utama': 'indigo', 'Aksesoris': 'teal', 'Elektrikal': 'yellow', 'Loose Product': 'orange' };
+// Ikon tab per pilihan
+const IKON_PILIHAN_MASTER = { 'Jasa Harian': 'fa-calendar-day', 'Jasa Borongan': 'fa-handshake', 'Jasa Vendor': 'fa-truck', 'Bahan Utama': 'fa-cubes', 'Aksesoris': 'fa-puzzle-piece', 'Elektrikal': 'fa-bolt', 'Loose Product': 'fa-box-open' };
 const escMaster = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const masterConfig = {
-    'Master_Material': { sheetName: 'Master_Material', title: 'Material', headers: ['Material ID', 'Nama Material', 'Satuan Standar', 'Harga Estimasi', 'Supplier'], keys: ['Material_ID', 'Nama_Item', 'Satuan_Standar', 'Harga_Estimasi', 'Supplier'], namaIdx: 1, statusBelanja: true,
+    'Master_Material': { sheetName: 'Master_Material', title: 'Material', pilihan: { Kategori: ['Bahan Utama', 'Aksesoris', 'Elektrikal', 'Loose Product'] }, headers: ['Material ID', 'Kategori', 'Nama Material', 'Satuan Standar', 'Harga Estimasi', 'Supplier'], keys: ['Material_ID', 'Kategori', 'Nama_Item', 'Satuan_Standar', 'Harga_Estimasi', 'Supplier'], namaIdx: 2, statusBelanja: true,
         rujukan: [['Data_RAP_Awal', 'Nama_Item', { Kategori: 'Material' }], ['Data_RAP_Tambahan', 'Nama_Item', null, true], ['Data_RAP_Final', 'Nama_Item', { Kategori: 'Material' }], ['Data_Kartu_Stok', 'Nama_Material']] },
     'Master_Jasa': { sheetName: 'Master_Jasa', title: 'Jasa', pilihan: { Kategori: ['Jasa Harian', 'Jasa Borongan', 'Jasa Vendor'] }, headers: ['Jasa ID', 'Kategori', 'Nama Jasa', 'Satuan', 'Tarif Dasar', 'Tarif Dengan Alat'], keys: ['Jasa_ID', 'Kategori', 'Nama_Jasa', 'Satuan_Standar', 'Tarif_Tanpa_Alat', 'Tarif_Dengan_Alat'], namaIdx: 2,
         rujukan: [['Data_RAP_Awal', 'Nama_Item', { Kategori: 'Jasa' }], ['Data_RAP_Final', 'Nama_Item', { Kategori: 'Jasa' }]] },
@@ -75,7 +77,7 @@ function htmlTabMaster(config) {
     const kol = Object.keys(config.pilihan)[0];
     return `<div id="tab-master" class="flex gap-1 border-b border-gray-200 mb-3 overflow-x-auto">${config.pilihan[kol].map(o => {
         const n = rawMasterData.filter(r => r[kol] === o).length, aktif = o === filterKategoriMaster;
-        return `<button type="button" data-tab="${escMaster(o)}" onclick="pilihTabMaster(this.dataset.tab)" class="tab-master px-4 py-2 text-sm font-semibold whitespace-nowrap border-b-2 -mb-px ${aktif ? 'border-indigo-600 text-indigo-700 bg-indigo-50 tab-aktif' : 'border-transparent text-gray-500 hover:text-gray-700'}">${escMaster(o)} <span class="text-xs font-normal text-gray-400">(${n})</span></button>`;
+        return `<button type="button" data-tab="${escMaster(o)}" onclick="pilihTabMaster(this.dataset.tab)" class="tab-master px-4 py-2 text-sm font-semibold whitespace-nowrap border-b-2 -mb-px ${aktif ? 'border-indigo-600 text-indigo-700 bg-indigo-50 tab-aktif' : 'border-transparent text-gray-500 hover:text-gray-700'}"><i class="fas ${IKON_PILIHAN_MASTER[o] || 'fa-tag'} mr-1.5"></i>${escMaster(o)} <span class="text-xs font-normal text-gray-400">(${n})</span></button>`;
     }).join('')}</div>`;
 }
 function pilihTabMaster(v) { filterKategoriMaster = v; const c = document.getElementById('search-master'); if (c) c.value = ''; renderMasterPage(); }
