@@ -16,7 +16,7 @@ const IKON_PILIHAN_MASTER = { 'Jasa Harian': 'fa-calendar-day', 'Jasa Borongan':
 const escMaster = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const masterConfig = {
-    'Master_Material': { sheetName: 'Master_Material', title: 'Material', pilihan: { Kategori: ['Bahan Utama', 'Aksesoris', 'Elektrikal', 'Loose Product'] }, headers: ['Material ID', 'Kategori', 'Nama Material', 'Satuan Standar', 'Harga Estimasi', 'Supplier'], keys: ['Material_ID', 'Kategori', 'Nama_Item', 'Satuan_Standar', 'Harga_Estimasi', 'Supplier'], namaIdx: 2, statusBelanja: true,
+    'Master_Material': { sheetName: 'Master_Material', title: 'Material', idOtomatis: { kolom: 'Kategori', awalan: { 'Bahan Utama': 'MATU', 'Aksesoris': 'MATA', 'Elektrikal': 'MATE', 'Loose Product': 'MATL' } }, pilihan: { Kategori: ['Bahan Utama', 'Aksesoris', 'Elektrikal', 'Loose Product'] }, headers: ['Material ID', 'Kategori', 'Nama Material', 'Satuan Standar', 'Harga Estimasi', 'Supplier'], keys: ['Material_ID', 'Kategori', 'Nama_Item', 'Satuan_Standar', 'Harga_Estimasi', 'Supplier'], namaIdx: 2, statusBelanja: true,
         rujukan: [['Data_RAP_Awal', 'Nama_Item', { Kategori: 'Material' }], ['Data_RAP_Tambahan', 'Nama_Item', null, true], ['Data_RAP_Final', 'Nama_Item', { Kategori: 'Material' }], ['Data_Kartu_Stok', 'Nama_Material']] },
     'Master_Jasa': { sheetName: 'Master_Jasa', title: 'Jasa', pilihan: { Kategori: ['Jasa Harian', 'Jasa Borongan', 'Jasa Vendor'] }, headers: ['Jasa ID', 'Kategori', 'Nama Jasa', 'Satuan', 'Tarif Dasar', 'Tarif Dengan Alat'], keys: ['Jasa_ID', 'Kategori', 'Nama_Jasa', 'Satuan_Standar', 'Tarif_Tanpa_Alat', 'Tarif_Dengan_Alat'], namaIdx: 2,
         rujukan: [['Data_RAP_Awal', 'Nama_Item', { Kategori: 'Jasa' }], ['Data_RAP_Final', 'Nama_Item', { Kategori: 'Jasa' }]] },
@@ -89,6 +89,18 @@ function cariMasterList() {
     currentPageMaster = 1; renderTbodyMaster();
 }
 
+// ID otomatis (Material): awalan per kategori + nomor urut 3 digit, mis. MATU001. ID lama tidak diubah.
+function idOtomatisMaster(config, kategori) {
+    const aw = config.idOtomatis && config.idOtomatis.awalan[kategori]; if (!aw) return '';
+    const pola = new RegExp('^' + aw + '(\\d+)$', 'i');
+    const maks = rawMasterData.reduce((m, r) => { const x = pola.exec(String(r[config.keys[0]] || '').trim()); return x ? Math.max(m, parseInt(x[1], 10)) : m; }, 0);
+    return aw + String(maks + 1).padStart(3, '0');
+}
+function segarkanIdMaster() {
+    const config = masterConfig[currentMasterMenu]; if (!config.idOtomatis || document.getElementById('m-rowIndex').value) return;
+    const i = config.keys.indexOf(config.idOtomatis.kolom);
+    document.getElementById('m-input-0').value = idOtomatisMaster(config, document.getElementById('m-input-' + i).value);
+}
 function openModalMaster(isEdit, rowIndex = null) {
     let config = masterConfig[currentMasterMenu];
     document.getElementById('modal-master-title').innerText = isEdit ? `Edit ${config.title}` : `Tambah ${config.title}`;
@@ -102,9 +114,11 @@ function openModalMaster(isEdit, rowIndex = null) {
         if(type === 'number' && val !== '') val = val.toString().replace(/[^0-9-]/g, "");
         const opsi = config.pilihan && config.pilihan[config.keys[index]];
         if (!isEdit && opsi && opsi.includes(filterKategoriMaster)) val = filterKategoriMaster;   // tambah baru: ikut tab yang sedang dibuka
-        if (opsi) body.innerHTML += `<div><label class="block text-sm font-semibold text-gray-600 mb-1">${header}</label><select id="m-input-${index}" class="w-full border p-2 rounded focus:outline-blue-500 bg-white"><option value="">-- Pilih ${header.toLowerCase()} --</option>${opsi.map(o => `<option value="${escMaster(o)}" ${o === val ? 'selected' : ''}>${escMaster(o)}</option>`).join('')}</select></div>`;
+        if (opsi) body.innerHTML += `<div><label class="block text-sm font-semibold text-gray-600 mb-1">${header}</label><select id="m-input-${index}" onchange="segarkanIdMaster()" class="w-full border p-2 rounded focus:outline-blue-500 bg-white"><option value="">-- Pilih ${header.toLowerCase()} --</option>${opsi.map(o => `<option value="${escMaster(o)}" ${o === val ? 'selected' : ''}>${escMaster(o)}</option>`).join('')}</select></div>`;
+        else if (index === 0 && config.idOtomatis) body.innerHTML += `<div><label class="block text-sm font-semibold text-gray-600 mb-1">${header} <span class="text-xs font-normal text-gray-400">(otomatis)</span></label><input type="text" id="m-input-0" value="${escMaster(val)}" readonly class="w-full border p-2 rounded bg-gray-100 text-gray-600 cursor-not-allowed"></div>`;
         else body.innerHTML += `<div><label class="block text-sm font-semibold text-gray-600 mb-1">${header}</label><input type="${type}" id="m-input-${index}" value="${escMaster(val)}" class="w-full border p-2 rounded focus:outline-blue-500"></div>`;
     });
+    if (!isEdit) segarkanIdMaster();
     document.getElementById('modal-master').style.display = 'flex';
 }
 
@@ -160,6 +174,7 @@ async function gantiNamaDiRujukan(db, cfg, lama, baru) {
 async function saveMaster() {
     let config = masterConfig[currentMasterMenu]; let rData = [];
     for(let i = 0; i < config.headers.length; i++) rData.push(document.getElementById(`m-input-${i}`).value);
+    if (config.idOtomatis && !document.getElementById('m-rowIndex').value) rData[0] = idOtomatisMaster(config, rData[config.keys.indexOf(config.idOtomatis.kolom)]) || rData[0];   // ID baru dihitung ulang saat simpan
     if(!rData[0] || !rData[1]) return alert(`Pastikan ${config.headers[0]} dan ${config.headers[1]} terisi!`);
     if (config.pilihan) for (const k of Object.keys(config.pilihan)) { const i = config.keys.indexOf(k); if (!config.pilihan[k].includes(rData[i])) return alert(`${config.headers[i]} harus dipilih dari daftar (${config.pilihan[k].join(', ')}).`); }
     
