@@ -66,10 +66,10 @@ function renderTbodyMaster() {
                     val = `<span class="font-bold text-gray-700">Rp ${(parseInt(val.toString().replace(/[^0-9-]/g, ""))||0).toLocaleString('id-ID')}</span>`;
                 }
                 if (config.pilihan && config.pilihan[key]) { const w = WARNA_PILIHAN_MASTER[row[key]]; val = w ? `<span class="px-2 py-0.5 rounded text-xs font-bold bg-${w}-100 text-${w}-700 lencana-pilihan">${escMaster(row[key])}</span>` : (!row[key] && (config.opsional || []).includes(key)) ? '-' : `<span class="text-red-500 text-xs">${escMaster(row[key] || 'belum dipilih')}</span>`; }
-                if (config.detailMaterial && index === config.namaIdx) { const n = materialSupplierDari(row[key]).length; val = `<button type="button" class="nama-supplier-detail font-bold text-indigo-700 hover:underline text-left" title="Lihat material supplier ini" data-row="${row.rowIndex}" onclick="bukaDetailSupplier(this.dataset.row)">${escMaster(row[key] || '-')}</button><div class="text-xs text-gray-400">${n} material</div>`; }
+                if (config.detailMaterial && index === config.namaIdx) { const n = materialSupplierDari(row[key]).length; val = `<span class="font-bold text-gray-800">${escMaster(row[key] || '-')}</span><div class="text-xs text-gray-400">${n} material</div>`; }
                 html += `<td class="p-3">${val}</td>`;
             });
-            html += `<td class="p-3 text-center whitespace-nowrap"><button onclick="openModalMaster(true, ${row.rowIndex})" class="bg-yellow-500 text-white px-2 py-1.5 rounded text-xs mx-0.5"><i class="fas fa-edit"></i></button><button onclick="hapusMaster(${row.rowIndex})" class="bg-red-500 text-white px-2 py-1.5 rounded text-xs mx-0.5"><i class="fas fa-trash"></i></button></td></tr>`;
+            html += `<td class="p-3 text-center whitespace-nowrap">${config.detailMaterial ? `<button type="button" class="btn-detail-supplier bg-blue-500 text-white px-2 py-1.5 rounded text-xs mx-0.5" title="Lihat detail & material" data-row="${row.rowIndex}" onclick="bukaDetailSupplier(this.dataset.row)"><i class="fas fa-eye"></i></button>` : ''}<button onclick="openModalMaster(true, ${row.rowIndex})" class="bg-yellow-500 text-white px-2 py-1.5 rounded text-xs mx-0.5"><i class="fas fa-edit"></i></button><button onclick="hapusMaster(${row.rowIndex})" class="bg-red-500 text-white px-2 py-1.5 rounded text-xs mx-0.5"><i class="fas fa-trash"></i></button></td></tr>`;
         });
     }
     tbody.innerHTML = html;
@@ -248,25 +248,32 @@ async function hapusMaster(rowIndex) {
 
 // ---------------------------------------------------------------- Detail supplier: daftar material yang disuplai
 const materialSupplierDari = nama => { const k = _CEK_NAMA(nama); return k ? materialSupplierMaster.filter(m => _CEK_NAMA(m.Supplier) === k) : []; };
+let supplierDetailMaster = null;
 function bukaDetailSupplier(rowIndex) {
-    const config = masterConfig.Master_Supplier, sup = rawMasterData.find(r => String(r.rowIndex) === String(rowIndex)); if (!sup) return;
+    const sup = rawMasterData.find(r => String(r.rowIndex) === String(rowIndex)); if (!sup) return;
+    supplierDetailMaster = sup;
     const b = (l, v) => `<div class="flex gap-2 py-0.5"><div class="w-32 shrink-0 text-gray-500">${l}</div><div class="font-medium text-gray-800 break-words">${v ? escMaster(v) : '<span class="text-gray-300">-</span>'}</div></div>`;
-    const mats = materialSupplierDari(sup.Nama_Supplier).slice().sort((a, c) => String(a.Kategori || '').localeCompare(String(c.Kategori || ''), 'id') || String(a.Nama_Item).localeCompare(String(c.Nama_Item), 'id'));
-    const rp = v => 'Rp ' + (parseInt(String(v || '').replace(/[^0-9-]/g, '')) || 0).toLocaleString('id-ID');
-    document.getElementById('detail-supplier-judul').textContent = `Supplier: ${sup.Nama_Supplier}`;
-    document.getElementById('detail-supplier-isi').innerHTML = `
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6">${b('Kode', sup.Supplier_ID)}${b('Telepon', sup.Telepon)}${b('Alamat', sup.Alamat)}${b('Sales kontak', sup.Sales_Kontak)}${b('Pembayaran', sup.Pembayaran)}${b('Nama bank', sup.Nama_Bank)}${b('Rekening', sup.Rekening)}</div>
-        <h4 class="font-bold text-teal-700 border-b pb-1 mt-4 mb-2 text-sm">Material tersedia (${mats.length})</h4>
-        ${mats.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-gray-100 text-gray-600 text-xs uppercase"><tr><th class="p-2">ID</th><th class="p-2">Kategori</th><th class="p-2">Nama material</th><th class="p-2">Satuan</th><th class="p-2 text-right">Harga estimasi</th></tr></thead><tbody id="tbody-material-supplier">${mats.map(m => `<tr class="border-b"><td class="p-2 text-gray-400 text-xs">${escMaster(m.Material_ID)}</td><td class="p-2">${escMaster(m.Kategori || '-')}</td><td class="p-2 font-medium">${escMaster(m.Nama_Item)}</td><td class="p-2">${escMaster(m.Satuan_Standar)}</td><td class="p-2 text-right font-bold text-gray-700">${rp(m.Harga_Estimasi)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="text-gray-500 italic p-3 bg-gray-50 rounded">Belum ada material yang memakai supplier ini. Isi kolom Supplier di menu Material.</div>'}`;
-    document.getElementById('modal-detail-supplier').style.display = 'flex';
+    document.getElementById('main-content').innerHTML = `
+    <div class="mb-4"><button type="button" id="btn-kembali-supplier" onclick="kembaliDariDetailSupplier()" class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded shadow"><i class="fas fa-arrow-left mr-2"></i>Kembali</button></div>
+    <div class="bg-white rounded-lg shadow p-5 mb-4">
+        <h3 id="detail-supplier-judul" class="text-xl font-bold text-gray-800 mb-3 border-b pb-2"><i class="fas fa-store text-indigo-500 mr-2"></i>${escMaster(sup.Nama_Supplier)}</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 text-sm">${b('Kode', sup.Supplier_ID)}${b('Telepon', sup.Telepon)}${b('Alamat', sup.Alamat)}${b('Sales kontak', sup.Sales_Kontak)}${b('Pembayaran', sup.Pembayaran)}${b('Nama bank', sup.Nama_Bank)}${b('Rekening', sup.Rekening)}</div>
+    </div>
+    <div class="bg-white rounded-lg shadow p-5">
+        <div class="flex flex-wrap justify-between items-center gap-2 mb-3"><h4 class="font-bold text-teal-700">Material tersedia <span id="jml-material-supplier" class="text-gray-400 font-normal"></span></h4>
+        <div class="relative w-full sm:w-72"><i class="fas fa-search absolute left-3 top-3 text-gray-400"></i><input type="text" id="cari-material-supplier" oninput="isiMaterialSupplier()" placeholder="Cari material..." class="border p-2 pl-9 rounded w-full text-sm focus:outline-teal-500" autocomplete="off"></div></div>
+        <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-gray-100 text-gray-600 text-xs uppercase"><tr><th class="p-2">ID</th><th class="p-2">Kategori</th><th class="p-2">Nama material</th><th class="p-2">Satuan</th><th class="p-2 text-right">Harga estimasi</th></tr></thead><tbody id="tbody-material-supplier"></tbody></table></div>
+    </div>`;
+    isiMaterialSupplier();
 }
-(function () {
-    if (document.getElementById('modal-detail-supplier')) return;
-    document.body.insertAdjacentHTML('beforeend', `
-    <div id="modal-detail-supplier" class="fixed inset-0 bg-black bg-opacity-50 hidden justify-center items-center z-50 no-print">
-        <div class="bg-white p-6 rounded-lg shadow-lg w-full max-w-3xl max-h-[90vh] overflow-y-auto">
-            <div class="flex justify-between items-center border-b pb-2 mb-3"><h3 id="detail-supplier-judul" class="text-lg font-bold text-gray-800">Supplier</h3><button onclick="closeModal('modal-detail-supplier')" class="text-gray-500 hover:text-gray-800 text-xl leading-none">&times;</button></div>
-            <div id="detail-supplier-isi" class="text-sm"></div>
-        </div>
-    </div>`);
-})();
+function isiMaterialSupplier() {
+    const sup = supplierDetailMaster, tb = document.getElementById('tbody-material-supplier'); if (!sup || !tb) return;
+    const semua = materialSupplierDari(sup.Nama_Supplier), kw = _CEK_NAMA((document.getElementById('cari-material-supplier') || {}).value);
+    const mats = semua.filter(m => !kw || [m.Nama_Item, m.Material_ID, m.Kategori, m.Satuan_Standar].join(' ').toLowerCase().includes(kw))
+        .sort((a, c) => String(a.Kategori || '').localeCompare(String(c.Kategori || ''), 'id') || String(a.Nama_Item).localeCompare(String(c.Nama_Item), 'id'));
+    const rp = v => 'Rp ' + (parseInt(String(v || '').replace(/[^0-9-]/g, '')) || 0).toLocaleString('id-ID');
+    document.getElementById('jml-material-supplier').textContent = kw ? `(${mats.length} dari ${semua.length})` : `(${semua.length})`;
+    tb.innerHTML = mats.length ? mats.map(m => `<tr class="border-b hover:bg-indigo-50"><td class="p-2 text-gray-400 text-xs">${escMaster(m.Material_ID)}</td><td class="p-2">${escMaster(m.Kategori || '-')}</td><td class="p-2 font-medium">${escMaster(m.Nama_Item)}</td><td class="p-2">${escMaster(m.Satuan_Standar)}</td><td class="p-2 text-right font-bold text-gray-700">${rp(m.Harga_Estimasi)}</td></tr>`).join('')
+        : `<tr><td colspan="5" class="p-4 text-center text-gray-500 italic">${semua.length ? 'Material tidak ditemukan.' : 'Belum ada material yang memakai supplier ini. Isi kolom Supplier di menu Material.'}</td></tr>`;
+}
+function kembaliDariDetailSupplier() { supplierDetailMaster = null; renderMasterPage(); if (typeof cariMasterList === 'function') cariMasterList(); }
