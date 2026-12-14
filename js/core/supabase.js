@@ -5,7 +5,7 @@
 // rowIndex diterjemahkan ke primary key lewat nomor tetap (lihat sbNo).
 // =========================================================================
 const SB_TABEL = {
-    Master_Supplier:    { pk: 'Supplier_ID', kolom: ['Supplier_ID', 'Nama_Supplier', 'Telepon', 'Alamat'] },
+    Master_Supplier:    { pk: 'Supplier_ID', kolom: ['Supplier_ID', 'Nama_Supplier', 'Telepon', 'Alamat', 'Rekening', 'Nama_Bank', 'Pembayaran', 'Sales_Kontak'] },
     Master_Material:    { pk: 'Material_ID', kolom: ['Material_ID', 'Kategori', 'Nama_Item', 'Satuan_Standar', 'Harga_Estimasi', 'Supplier'], angka: ['Harga_Estimasi'] },
     Master_Jasa:        { pk: 'Jasa_ID', kolom: ['Jasa_ID', 'Kategori', 'Nama_Jasa', 'Satuan_Standar', 'Tarif_Tanpa_Alat', 'Tarif_Dengan_Alat'], angka: ['Tarif_Tanpa_Alat', 'Tarif_Dengan_Alat'] },
     Data_Project:       { pk: 'Project_ID', kolom: ['Project_ID', 'Brand', 'Nama_PIC_Klien', 'Kontak_Klien', 'Nama_Project', 'Alamat_Project', 'Tanggal_Mulai', 'Tanggal_Target', 'Status', 'PIC_ID'] },

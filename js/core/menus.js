@@ -4,7 +4,6 @@
 //   Nama menu = isi showMenu('...') di sidebar index.html.
 //   files = berkas di js/menus/ yang dimuat saat menu pertama kali dibuka.
 //   open  = fungsi yang dipanggil setelah berkas termuat.
-// Menu Master_Supplier sudah siap, tinggal tambahkan tautannya di sidebar index.html.
 // =========================================================================
 const MENUS = {
     Dashboard:          { files: ['dashboard'], open: () => renderVisualDashboard() },
