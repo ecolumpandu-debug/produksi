@@ -10,33 +10,38 @@ let currentPageMaster = 1;
 const ROWS_MASTER = 10;
 let filterKategoriMaster = '';
 // Kolom bertipe pilihan tetap (mis. Kategori Jasa: Harian / Borongan / Vendor): tampil sebagai lencana berwarna, diisi lewat dropdown.
-const WARNA_PILIHAN_MASTER = { 'Jasa Harian': 'teal', 'Jasa Borongan': 'indigo', 'Jasa Vendor': 'orange', 'Bahan Utama': 'indigo', 'Aksesoris': 'teal', 'Elektrikal': 'yellow', 'Loose Product': 'orange' };
+const WARNA_PILIHAN_MASTER = { 'Jasa Harian': 'teal', 'Jasa Borongan': 'indigo', 'Jasa Vendor': 'orange', 'Bahan Utama': 'indigo', 'Aksesoris': 'teal', 'Elektrikal': 'yellow', 'Loose Product': 'orange', 'Cash': 'green', 'Transfer': 'blue', 'Tempo 7 hari': 'orange', 'Tempo 14 hari': 'orange', 'Tempo 30 hari': 'orange' };
 // Ikon tab per pilihan
 const IKON_PILIHAN_MASTER = { 'Jasa Harian': 'fa-calendar-day', 'Jasa Borongan': 'fa-handshake', 'Jasa Vendor': 'fa-truck', 'Bahan Utama': 'fa-cubes', 'Aksesoris': 'fa-puzzle-piece', 'Elektrikal': 'fa-bolt', 'Loose Product': 'fa-box-open' };
 const escMaster = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const masterConfig = {
-    'Master_Material': { sheetName: 'Master_Material', title: 'Material', idOtomatis: { kolom: 'Kategori', awalan: { 'Bahan Utama': 'MATU', 'Aksesoris': 'MATA', 'Elektrikal': 'MATE', 'Loose Product': 'MATL' } }, pilihan: { Kategori: ['Bahan Utama', 'Aksesoris', 'Elektrikal', 'Loose Product'] }, headers: ['Material ID', 'Kategori', 'Nama Material', 'Satuan Standar', 'Harga Estimasi', 'Supplier'], keys: ['Material_ID', 'Kategori', 'Nama_Item', 'Satuan_Standar', 'Harga_Estimasi', 'Supplier'], namaIdx: 2, statusBelanja: true,
+    'Master_Material': { sheetName: 'Master_Material', title: 'Material', tab: true, idOtomatis: { kolom: 'Kategori', awalan: { 'Bahan Utama': 'MATU', 'Aksesoris': 'MATA', 'Elektrikal': 'MATE', 'Loose Product': 'MATL' } }, pilihan: { Kategori: ['Bahan Utama', 'Aksesoris', 'Elektrikal', 'Loose Product'] }, headers: ['Material ID', 'Kategori', 'Nama Material', 'Satuan Standar', 'Harga Estimasi', 'Supplier'], keys: ['Material_ID', 'Kategori', 'Nama_Item', 'Satuan_Standar', 'Harga_Estimasi', 'Supplier'], namaIdx: 2, statusBelanja: true,
         rujukan: [['Data_RAP_Awal', 'Nama_Item', { Kategori: 'Material' }], ['Data_RAP_Tambahan', 'Nama_Item', null, true], ['Data_RAP_Final', 'Nama_Item', { Kategori: 'Material' }], ['Data_Kartu_Stok', 'Nama_Material']] },
-    'Master_Jasa': { sheetName: 'Master_Jasa', title: 'Jasa', pilihan: { Kategori: ['Jasa Harian', 'Jasa Borongan', 'Jasa Vendor'] }, headers: ['Jasa ID', 'Kategori', 'Nama Jasa', 'Satuan', 'Tarif Dasar', 'Tarif Dengan Alat'], keys: ['Jasa_ID', 'Kategori', 'Nama_Jasa', 'Satuan_Standar', 'Tarif_Tanpa_Alat', 'Tarif_Dengan_Alat'], namaIdx: 2,
+    'Master_Jasa': { sheetName: 'Master_Jasa', title: 'Jasa', tab: true, pilihan: { Kategori: ['Jasa Harian', 'Jasa Borongan', 'Jasa Vendor'] }, headers: ['Jasa ID', 'Kategori', 'Nama Jasa', 'Satuan', 'Tarif Dasar', 'Tarif Dengan Alat'], keys: ['Jasa_ID', 'Kategori', 'Nama_Jasa', 'Satuan_Standar', 'Tarif_Tanpa_Alat', 'Tarif_Dengan_Alat'], namaIdx: 2,
         rujukan: [['Data_RAP_Awal', 'Nama_Item', { Kategori: 'Jasa' }], ['Data_RAP_Final', 'Nama_Item', { Kategori: 'Jasa' }]] },
     'Master_Operasional': { sheetName: 'Master_Operational', title: 'Operasional', headers: ['Ops ID', 'Kategori', 'Nama Operasional', 'Satuan', 'Estimasi Biaya', 'Keterangan / Area'], keys: ['Ops_ID', 'Kategori', 'Nama_Operasional', 'Satuan', 'Biaya_Estimasi', 'Keterangan_Area'], namaIdx: 2,
         rujukan: [['Data_RAP_Awal', 'Nama_Item', { Kategori: 'Operasional' }], ['Data_RAP_Final', 'Nama_Item', { Kategori: 'Operasional' }]] },
-    'Master_Supplier': { sheetName: 'Master_Supplier', title: 'Supplier', headers: ['Supplier ID', 'Nama Supplier', 'Telepon', 'Alamat Lengkap'], keys: ['Supplier_ID', 'Nama_Supplier', 'Telepon', 'Alamat'] }
+    'Master_Supplier': { sheetName: 'Master_Supplier', title: 'Supplier', idOtomatis: { awalanTetap: 'SUP-' }, pilihan: { Pembayaran: ['Cash', 'Transfer', 'Tempo 7 hari', 'Tempo 14 hari', 'Tempo 30 hari'] }, opsional: ['Pembayaran'], detailMaterial: true,
+        headers: ['Kode Supplier', 'Nama Supplier', 'Telepon', 'Alamat', 'Rekening', 'Nama Bank', 'Pembayaran', 'Sales Kontak'], keys: ['Supplier_ID', 'Nama_Supplier', 'Telepon', 'Alamat', 'Rekening', 'Nama_Bank', 'Pembayaran', 'Sales_Kontak'], namaIdx: 1,
+        rujukan: [['Master_Material', 'Supplier']] }
 };
 
+let materialSupplierMaster = [];   // daftar material (untuk detail supplier)
 async function renderMenuMaster(menuName) {
     currentMasterMenu = menuName; let config = masterConfig[menuName];
     showLoading(`Memuat Master ${config.title}...`);
     const res = await apiGet('getSheetData', `&sheetName=${config.sheetName}`);
+    materialSupplierMaster = [];
+    if (config.detailMaterial && res.success) { const m = await apiGet('getSheetData', '&sheetName=Master_Material'); if (m.success) materialSupplierMaster = m.data; }
     hideLoading();
-    if(res.success) { rawMasterData = res.data; filteredMasterData = res.data; currentPageMaster = 1; filterKategoriMaster = (masterConfig[currentMasterMenu].pilihan ? Object.values(masterConfig[currentMasterMenu].pilihan)[0][0] : ''); renderMasterPage(); }
+    if(res.success) { rawMasterData = res.data; filteredMasterData = res.data; currentPageMaster = 1; filterKategoriMaster = (masterConfig[currentMasterMenu].tab ? Object.values(masterConfig[currentMasterMenu].pilihan)[0][0] : ''); renderMasterPage(); }
     else alert("Gagal memuat Data Master!");
 }
 
 function renderMasterPage() {
     let config = masterConfig[currentMasterMenu];
-    const kolTab = config.pilihan ? Object.keys(config.pilihan)[0] : null;
+    const kolTab = config.tab ? Object.keys(config.pilihan)[0] : null;
     if (kolTab) { filteredMasterData = rawMasterData.filter(r => r[kolTab] === filterKategoriMaster); currentPageMaster = 1; }
     let html = `<div class="mb-4 flex justify-between items-center"><button onclick="openModalMaster(false)" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded shadow"><i class="fas fa-plus mr-2"></i>Tambah ${config.title}</button><div class="relative"><i class="fas fa-search absolute left-3 top-2.5 text-gray-400"></i><input type="text" id="search-master" onkeyup="cariMasterList()" placeholder="Cari data..." class="pl-10 border border-gray-300 p-2 rounded-lg w-72 text-sm focus:outline-indigo-500" autocomplete="off"></div></div>${htmlTabMaster(config)}<div class="bg-white rounded-lg shadow overflow-hidden flex flex-col"><div class="overflow-x-auto"><table class="min-w-full text-left border-collapse"><thead><tr class="bg-gray-800 text-white text-sm">`;
     config.headers.forEach(h => html += `<th class="p-3">${h}</th>`);
@@ -60,7 +65,8 @@ function renderTbodyMaster() {
                 if (hName.includes('harga') || hName.includes('tarif') || hName.includes('biaya')) {
                     val = `<span class="font-bold text-gray-700">Rp ${(parseInt(val.toString().replace(/[^0-9-]/g, ""))||0).toLocaleString('id-ID')}</span>`;
                 }
-                if (config.pilihan && config.pilihan[key]) { const w = WARNA_PILIHAN_MASTER[row[key]]; val = w ? `<span class="px-2 py-0.5 rounded text-xs font-bold bg-${w}-100 text-${w}-700 lencana-pilihan">${escMaster(row[key])}</span>` : `<span class="text-red-500 text-xs">${escMaster(row[key] || 'belum dipilih')}</span>`; }
+                if (config.pilihan && config.pilihan[key]) { const w = WARNA_PILIHAN_MASTER[row[key]]; val = w ? `<span class="px-2 py-0.5 rounded text-xs font-bold bg-${w}-100 text-${w}-700 lencana-pilihan">${escMaster(row[key])}</span>` : (!row[key] && (config.opsional || []).includes(key)) ? '-' : `<span class="text-red-500 text-xs">${escMaster(row[key] || 'belum dipilih')}</span>`; }
+                if (config.detailMaterial && index === config.namaIdx) { const n = materialSupplierDari(row[key]).length; val = `<button type="button" class="nama-supplier-detail font-bold text-indigo-700 hover:underline text-left" title="Lihat material supplier ini" data-row="${row.rowIndex}" onclick="bukaDetailSupplier(this.dataset.row)">${escMaster(row[key] || '-')}</button><div class="text-xs text-gray-400">${n} material</div>`; }
                 html += `<td class="p-3">${val}</td>`;
             });
             html += `<td class="p-3 text-center whitespace-nowrap"><button onclick="openModalMaster(true, ${row.rowIndex})" class="bg-yellow-500 text-white px-2 py-1.5 rounded text-xs mx-0.5"><i class="fas fa-edit"></i></button><button onclick="hapusMaster(${row.rowIndex})" class="bg-red-500 text-white px-2 py-1.5 rounded text-xs mx-0.5"><i class="fas fa-trash"></i></button></td></tr>`;
@@ -73,7 +79,7 @@ function renderTbodyMaster() {
 
 // Kolom bertipe pilihan (Kategori Jasa) ditampilkan sebagai tab: Jasa Harian | Jasa Borongan | Jasa Vendor
 function htmlTabMaster(config) {
-    if (!config.pilihan) return '';
+    if (!config.tab) return '';
     const kol = Object.keys(config.pilihan)[0];
     return `<div id="tab-master" class="flex gap-1 border-b border-gray-200 mb-3 overflow-x-auto">${config.pilihan[kol].map(o => {
         const n = rawMasterData.filter(r => r[kol] === o).length, aktif = o === filterKategoriMaster;
@@ -91,15 +97,15 @@ function cariMasterList() {
 
 // ID otomatis (Material): awalan per kategori + nomor urut 3 digit, mis. MATU001. ID lama tidak diubah.
 function idOtomatisMaster(config, kategori) {
-    const aw = config.idOtomatis && config.idOtomatis.awalan[kategori]; if (!aw) return '';
-    const pola = new RegExp('^' + aw + '(\\d+)$', 'i');
+    const aw = config.idOtomatis && (config.idOtomatis.awalanTetap || (config.idOtomatis.awalan || {})[kategori]); if (!aw) return '';
+    const pola = new RegExp('^' + aw.replace(/-$/, '') + '-?(\\d+)$', 'i');
     const maks = rawMasterData.reduce((m, r) => { const x = pola.exec(String(r[config.keys[0]] || '').trim()); return x ? Math.max(m, parseInt(x[1], 10)) : m; }, 0);
     return aw + String(maks + 1).padStart(3, '0');
 }
 function segarkanIdMaster() {
     const config = masterConfig[currentMasterMenu]; if (!config.idOtomatis || document.getElementById('m-rowIndex').value) return;
-    const i = config.keys.indexOf(config.idOtomatis.kolom);
-    document.getElementById('m-input-0').value = idOtomatisMaster(config, document.getElementById('m-input-' + i).value);
+    const i = config.idOtomatis.kolom ? config.keys.indexOf(config.idOtomatis.kolom) : -1;
+    document.getElementById('m-input-0').value = idOtomatisMaster(config, i >= 0 ? document.getElementById('m-input-' + i).value : '');
 }
 function openModalMaster(isEdit, rowIndex = null) {
     let config = masterConfig[currentMasterMenu];
@@ -174,9 +180,9 @@ async function gantiNamaDiRujukan(db, cfg, lama, baru) {
 async function saveMaster() {
     let config = masterConfig[currentMasterMenu]; let rData = [];
     for(let i = 0; i < config.headers.length; i++) rData.push(document.getElementById(`m-input-${i}`).value);
-    if (config.idOtomatis && !document.getElementById('m-rowIndex').value) rData[0] = idOtomatisMaster(config, rData[config.keys.indexOf(config.idOtomatis.kolom)]) || rData[0];   // ID baru dihitung ulang saat simpan
+    if (config.idOtomatis && !document.getElementById('m-rowIndex').value) rData[0] = idOtomatisMaster(config, config.idOtomatis.kolom ? rData[config.keys.indexOf(config.idOtomatis.kolom)] : '') || rData[0];   // ID baru dihitung ulang saat simpan
     if(!rData[0] || !rData[1]) return alert(`Pastikan ${config.headers[0]} dan ${config.headers[1]} terisi!`);
-    if (config.pilihan) for (const k of Object.keys(config.pilihan)) { const i = config.keys.indexOf(k); if (!config.pilihan[k].includes(rData[i])) return alert(`${config.headers[i]} harus dipilih dari daftar (${config.pilihan[k].join(', ')}).`); }
+    if (config.pilihan) for (const k of Object.keys(config.pilihan)) { const i = config.keys.indexOf(k); if (!rData[i] && (config.opsional || []).includes(k)) continue; if (!config.pilihan[k].includes(rData[i])) return alert(`${config.headers[i]} harus dipilih dari daftar (${config.pilihan[k].join(', ')}).`); }
     
     const idx = document.getElementById('m-rowIndex').value;
     // Edit nama master: nama yang sama di stok & RAP ikut diganti (baris master dikenali lewat kodenya)
@@ -210,6 +216,11 @@ async function saveMaster() {
 }
 
 async function hapusMaster(rowIndex) {
+    const cfg = masterConfig[currentMasterMenu];
+    if (cfg.detailMaterial) {   // supplier yang masih dipakai material tidak boleh dihapus (nama di material akan yatim)
+        const sup = rawMasterData.find(r => String(r.rowIndex) === String(rowIndex)), n = sup ? materialSupplierDari(sup[cfg.keys[cfg.namaIdx]]).length : 0;
+        if (n) return alert(`Supplier "${sup[cfg.keys[cfg.namaIdx]]}" masih dipakai ${n} material.\n\nGanti supplier di material tersebut dulu (menu Material), baru supplier ini bisa dihapus.`);
+    }
     if(confirm("Yakin hapus permanen?")) {
         showLoading("Menghapus...");
         const res = await apiDeleteMaster(masterConfig[currentMasterMenu].sheetName, rowIndex);
@@ -233,4 +244,29 @@ async function hapusMaster(rowIndex) {
         </div>
     </div>
     `);
+})();
+
+// ---------------------------------------------------------------- Detail supplier: daftar material yang disuplai
+const materialSupplierDari = nama => { const k = _CEK_NAMA(nama); return k ? materialSupplierMaster.filter(m => _CEK_NAMA(m.Supplier) === k) : []; };
+function bukaDetailSupplier(rowIndex) {
+    const config = masterConfig.Master_Supplier, sup = rawMasterData.find(r => String(r.rowIndex) === String(rowIndex)); if (!sup) return;
+    const b = (l, v) => `<div class="flex gap-2 py-0.5"><div class="w-32 shrink-0 text-gray-500">${l}</div><div class="font-medium text-gray-800 break-words">${v ? escMaster(v) : '<span class="text-gray-300">-</span>'}</div></div>`;
+    const mats = materialSupplierDari(sup.Nama_Supplier).slice().sort((a, c) => String(a.Kategori || '').localeCompare(String(c.Kategori || ''), 'id') || String(a.Nama_Item).localeCompare(String(c.Nama_Item), 'id'));
+    const rp = v => 'Rp ' + (parseInt(String(v || '').replace(/[^0-9-]/g, '')) || 0).toLocaleString('id-ID');
+    document.getElementById('detail-supplier-judul').textContent = `Supplier: ${sup.Nama_Supplier}`;
+    document.getElementById('detail-supplier-isi').innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6">${b('Kode', sup.Supplier_ID)}${b('Telepon', sup.Telepon)}${b('Alamat', sup.Alamat)}${b('Sales kontak', sup.Sales_Kontak)}${b('Pembayaran', sup.Pembayaran)}${b('Nama bank', sup.Nama_Bank)}${b('Rekening', sup.Rekening)}</div>
+        <h4 class="font-bold text-teal-700 border-b pb-1 mt-4 mb-2 text-sm">Material tersedia (${mats.length})</h4>
+        ${mats.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-gray-100 text-gray-600 text-xs uppercase"><tr><th class="p-2">ID</th><th class="p-2">Kategori</th><th class="p-2">Nama material</th><th class="p-2">Satuan</th><th class="p-2 text-right">Harga estimasi</th></tr></thead><tbody id="tbody-material-supplier">${mats.map(m => `<tr class="border-b"><td class="p-2 text-gray-400 text-xs">${escMaster(m.Material_ID)}</td><td class="p-2">${escMaster(m.Kategori || '-')}</td><td class="p-2 font-medium">${escMaster(m.Nama_Item)}</td><td class="p-2">${escMaster(m.Satuan_Standar)}</td><td class="p-2 text-right font-bold text-gray-700">${rp(m.Harga_Estimasi)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="text-gray-500 italic p-3 bg-gray-50 rounded">Belum ada material yang memakai supplier ini. Isi kolom Supplier di menu Material.</div>'}`;
+    document.getElementById('modal-detail-supplier').style.display = 'flex';
+}
+(function () {
+    if (document.getElementById('modal-detail-supplier')) return;
+    document.body.insertAdjacentHTML('beforeend', `
+    <div id="modal-detail-supplier" class="fixed inset-0 bg-black bg-opacity-50 hidden justify-center items-center z-50 no-print">
+        <div class="bg-white p-6 rounded-lg shadow-lg w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b pb-2 mb-3"><h3 id="detail-supplier-judul" class="text-lg font-bold text-gray-800">Supplier</h3><button onclick="closeModal('modal-detail-supplier')" class="text-gray-500 hover:text-gray-800 text-xl leading-none">&times;</button></div>
+            <div id="detail-supplier-isi" class="text-sm"></div>
+        </div>
+    </div>`);
 })();
