@@ -16,7 +16,7 @@ const IKON_PILIHAN_MASTER = { 'Jasa Harian': 'fa-calendar-day', 'Jasa Borongan':
 const escMaster = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const masterConfig = {
-    'Master_Material': { sheetName: 'Master_Material', title: 'Material', tab: true, idOtomatis: { kolom: 'Kategori', awalan: { 'Bahan Utama': 'MATU', 'Aksesoris': 'MATA', 'Elektrikal': 'MATE', 'Loose Product': 'MATL' } }, pilihan: { Kategori: ['Bahan Utama', 'Aksesoris', 'Elektrikal', 'Loose Product'] }, headers: ['Material ID', 'Kategori', 'Nama Material', 'Satuan Standar', 'Harga Estimasi', 'Supplier'], keys: ['Material_ID', 'Kategori', 'Nama_Item', 'Satuan_Standar', 'Harga_Estimasi', 'Supplier'], namaIdx: 2, statusBelanja: true,
+    'Master_Material': { sheetName: 'Master_Material', title: 'Material', tab: true, cariSupplier: 'Supplier', idOtomatis: { kolom: 'Kategori', awalan: { 'Bahan Utama': 'MATU', 'Aksesoris': 'MATA', 'Elektrikal': 'MATE', 'Loose Product': 'MATL' } }, pilihan: { Kategori: ['Bahan Utama', 'Aksesoris', 'Elektrikal', 'Loose Product'] }, headers: ['Material ID', 'Kategori', 'Nama Material', 'Satuan Standar', 'Harga Estimasi', 'Supplier'], keys: ['Material_ID', 'Kategori', 'Nama_Item', 'Satuan_Standar', 'Harga_Estimasi', 'Supplier'], namaIdx: 2, statusBelanja: true,
         rujukan: [['Data_RAP_Awal', 'Nama_Item', { Kategori: 'Material' }], ['Data_RAP_Tambahan', 'Nama_Item', null, true], ['Data_RAP_Final', 'Nama_Item', { Kategori: 'Material' }], ['Data_Kartu_Stok', 'Nama_Material']] },
     'Master_Jasa': { sheetName: 'Master_Jasa', title: 'Jasa', tab: true, pilihan: { Kategori: ['Jasa Harian', 'Jasa Borongan', 'Jasa Vendor'] }, headers: ['Jasa ID', 'Kategori', 'Nama Jasa', 'Satuan', 'Tarif Dasar', 'Tarif Dengan Alat'], keys: ['Jasa_ID', 'Kategori', 'Nama_Jasa', 'Satuan_Standar', 'Tarif_Tanpa_Alat', 'Tarif_Dengan_Alat'], namaIdx: 2,
         rujukan: [['Data_RAP_Awal', 'Nama_Item', { Kategori: 'Jasa' }], ['Data_RAP_Final', 'Nama_Item', { Kategori: 'Jasa' }]] },
@@ -27,6 +27,7 @@ const masterConfig = {
         rujukan: [['Master_Material', 'Supplier']] }
 };
 
+let daftarSupplierMaster = [];   // nama supplier untuk kolom Supplier di form Material (dicari, bukan dropdown)
 let materialSupplierMaster = [];   // daftar material (untuk detail supplier)
 async function renderMenuMaster(menuName) {
     currentMasterMenu = menuName; let config = masterConfig[menuName];
@@ -34,6 +35,8 @@ async function renderMenuMaster(menuName) {
     const res = await apiGet('getSheetData', `&sheetName=${config.sheetName}`);
     materialSupplierMaster = [];
     if (config.detailMaterial && res.success) { const m = await apiGet('getSheetData', '&sheetName=Master_Material'); if (m.success) materialSupplierMaster = m.data; }
+    daftarSupplierMaster = [];
+    if (config.cariSupplier && res.success) { const sp = await apiGet('getSheetData', '&sheetName=Master_Supplier'); if (sp.success) daftarSupplierMaster = sp.data.map(x => String(x.Nama_Supplier || '').trim()).filter(Boolean).sort((a, b) => a.localeCompare(b, 'id')); }
     hideLoading();
     if(res.success) { rawMasterData = res.data; filteredMasterData = res.data; currentPageMaster = 1; filterKategoriMaster = (masterConfig[currentMasterMenu].tab ? Object.values(masterConfig[currentMasterMenu].pilihan)[0][0] : ''); renderMasterPage(); }
     else alert("Gagal memuat Data Master!");
@@ -121,6 +124,7 @@ function openModalMaster(isEdit, rowIndex = null) {
         const opsi = config.pilihan && config.pilihan[config.keys[index]];
         if (!isEdit && opsi && opsi.includes(filterKategoriMaster)) val = filterKategoriMaster;   // tambah baru: ikut tab yang sedang dibuka
         if (opsi) body.innerHTML += `<div><label class="block text-sm font-semibold text-gray-600 mb-1">${header}</label><select id="m-input-${index}" onchange="segarkanIdMaster()" class="w-full border p-2 rounded focus:outline-blue-500 bg-white"><option value="">-- Pilih ${header.toLowerCase()} --</option>${opsi.map(o => `<option value="${escMaster(o)}" ${o === val ? 'selected' : ''}>${escMaster(o)}</option>`).join('')}</select></div>`;
+        else if (config.cariSupplier && config.keys[index] === config.cariSupplier) body.innerHTML += `<div class="relative"><label class="block text-sm font-semibold text-gray-600 mb-1">${header} <span class="text-xs font-normal text-gray-400">(ketik untuk mencari)</span></label><input type="text" id="m-input-${index}" value="${escMaster(val)}" data-awal="${escMaster(val)}" autocomplete="off" placeholder="Cari nama supplier..." oninput="cariSupplierForm()" onfocus="cariSupplierForm()" onblur="setTimeout(tutupSupplierForm, 150)" class="w-full border p-2 rounded focus:outline-blue-500"><ul id="m-sup-list" class="hidden absolute z-10 left-0 right-0 bg-white border rounded shadow-lg max-h-48 overflow-y-auto text-sm"></ul></div>`;
         else if (index === 0 && config.idOtomatis) body.innerHTML += `<div><label class="block text-sm font-semibold text-gray-600 mb-1">${header} <span class="text-xs font-normal text-gray-400">(otomatis)</span></label><input type="text" id="m-input-0" value="${escMaster(val)}" readonly class="w-full border p-2 rounded bg-gray-100 text-gray-600 cursor-not-allowed"></div>`;
         else body.innerHTML += `<div><label class="block text-sm font-semibold text-gray-600 mb-1">${header}</label><input type="${type}" id="m-input-${index}" value="${escMaster(val)}" class="w-full border p-2 rounded focus:outline-blue-500"></div>`;
     });
@@ -184,6 +188,15 @@ async function saveMaster() {
     if(!rData[0] || !rData[1]) return alert(`Pastikan ${config.headers[0]} dan ${config.headers[1]} terisi!`);
     if (config.pilihan) for (const k of Object.keys(config.pilihan)) { const i = config.keys.indexOf(k); if (!rData[i] && (config.opsional || []).includes(k)) continue; if (!config.pilihan[k].includes(rData[i])) return alert(`${config.headers[i]} harus dipilih dari daftar (${config.pilihan[k].join(', ')}).`); }
     
+    if (config.cariSupplier && daftarSupplierMaster.length) {   // supplier harus dari daftar (nama lama yang tidak diubah tetap boleh)
+        const i = config.keys.indexOf(config.cariSupplier), inp = document.getElementById('m-input-' + i), v = String(rData[i] || '').trim();
+        if (v) {
+            const cocok = daftarSupplierMaster.find(n => _CEK_NAMA(n) === _CEK_NAMA(v));
+            if (cocok) rData[i] = cocok;
+            else if (_CEK_NAMA(v) !== _CEK_NAMA(inp.dataset.awal)) return alert(`Supplier "${v}" tidak ada di daftar. Pilih dari hasil pencarian, atau tambahkan dulu di menu Supplier.`);
+            else rData[i] = v;
+        } else rData[i] = '';
+    }
     const idx = document.getElementById('m-rowIndex').value;
     // Edit nama master: nama yang sama di stok & RAP ikut diganti (baris master dikenali lewat kodenya)
     let ganti = null;
@@ -277,3 +290,16 @@ function isiMaterialSupplier() {
         : `<tr><td colspan="5" class="p-4 text-center text-gray-500 italic">${semua.length ? 'Material tidak ditemukan.' : 'Belum ada material yang memakai supplier ini. Isi kolom Supplier di menu Material.'}</td></tr>`;
 }
 function kembaliDariDetailSupplier() { supplierDetailMaster = null; renderMasterPage(); if (typeof cariMasterList === 'function') cariMasterList(); }
+
+// ---------------------------------------------------------------- Kolom Supplier di form Material: cari dari daftar supplier
+function cariSupplierForm() {
+    const config = masterConfig[currentMasterMenu], inp = document.getElementById('m-input-' + config.keys.indexOf(config.cariSupplier)), ul = document.getElementById('m-sup-list'); if (!inp || !ul) return;
+    const kw = _CEK_NAMA(inp.value), hasil = daftarSupplierMaster.filter(n => !kw || n.toLowerCase().includes(kw)).slice(0, 30);
+    ul.classList.remove('hidden');
+    ul.innerHTML = hasil.length ? hasil.map(n => `<li class="p-2 border-b cursor-pointer hover:bg-indigo-100 item-supplier" data-nama="${escMaster(n)}" onmousedown="pilihSupplierForm(this.dataset.nama)">${escMaster(n)}</li>`).join('')
+        : `<li class="p-2 text-gray-500">${daftarSupplierMaster.length ? 'Supplier tidak ditemukan.' : 'Belum ada supplier.'} Tambah dulu di menu Supplier.</li>`;
+}
+function pilihSupplierForm(nama) {
+    const config = masterConfig[currentMasterMenu], inp = document.getElementById('m-input-' + config.keys.indexOf(config.cariSupplier)); if (inp) inp.value = nama; tutupSupplierForm();
+}
+function tutupSupplierForm() { const ul = document.getElementById('m-sup-list'); if (ul) ul.classList.add('hidden'); }
