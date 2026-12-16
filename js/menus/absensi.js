@@ -227,7 +227,7 @@ function cetakAbs(html, landscape) {
 }
 function kopAbs(judul, sub, logoSaja) {
     const logo = new URL('img/logo.png', location.href).href;
-    return `<div class="kop"><img src="${logo}" alt="">${logoSaja ? '' : `<div><h2>${escAbs(abs.usaha.Nama_Usaha)}</h2>${abs.usaha.Alamat_Usaha ? `<div>${escAbs(abs.usaha.Alamat_Usaha)}</div>` : ''}</div>`}<div style="flex:1;text-align:right"><h1>${judul}</h1><div>${sub}</div></div></div>`;
+    return `<div class="kop"><img src="${logo}" alt="">${logoSaja || !abs.usaha.Alamat_Usaha ? '' : `<div>${escAbs(abs.usaha.Alamat_Usaha)}</div>`}<div style="flex:1;text-align:right"><h1>${judul}</h1><div>${sub}</div></div></div>`;
 }
 
 // =========================================================================
