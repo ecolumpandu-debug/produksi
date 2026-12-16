@@ -3,9 +3,9 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.ecolum.absensitukang",
+      "package_name": "app.vercel.ecolumpandu.twa",
       "sha256_cert_fingerprints": [
-        "52:16:6C:62:1A:52:5C:F2:11:69:68:AD:4D:49:A7:87:22:DE:BA:27:B4:1D:A4:18:19:E1:FC:85:BF:98:8E:F3"
+        "CC:6D:C3:67:6E:78:D6:BE:60:73:83:A9:A4:72:35:87:CC:EA:3F:4C:A4:13:3F:2E:07:50:76:39:82:F3:F7:3F"
       ]
     }
   }
