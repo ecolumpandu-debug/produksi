@@ -311,7 +311,7 @@ function ubahSlipAbs(id) {
 }
 function bankSlipAbs(tid) {
     const t = tukangAbs(tid) || {}, v = x => x ? escAbs(x) : '<i>Belum diisi</i>';
-    return `<div style="grid-column:1/-1;border-top:1px solid #ddd;padding-top:4px"><b>Pembayaran</b></div><div>Nama bank: <b>${v(t.Bank_Nama)}</b></div><div>Nomor rekening: <b>${v(t.Bank_Rekening)}</b></div><div style="grid-column:1/-1">Atas nama: <b>${v(t.Bank_Pemilik)}</b></div>`;
+    return `<div style="grid-column:1/-1;border-top:1px solid #ddd;padding-top:4px"><b>Pembayaran</b></div><div style="grid-column:1/-1">Nama bank: <b>${v(t.Bank_Nama)}</b></div><div style="grid-column:1/-1">Nomor rekening: <b>${v(t.Bank_Rekening)}</b></div><div style="grid-column:1/-1">Atas nama: <b>${v(t.Bank_Pemilik)}</b></div>`;
 }
 function slipHtmlAbs(s, c) {
     const per = c.per, by = {};
