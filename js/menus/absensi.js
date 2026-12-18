@@ -24,6 +24,8 @@ const bolehAbs = () => ['administrator', 'kepala produksi'].includes(String((doc
 const labelProyekAbs = p => p ? (p.Nama_Project || '') + (String(p.Nama_PIC_Klien || '').trim() ? ' — ' + String(p.Nama_PIC_Klien).trim() : '') : '';
 const KELAS_INPUT_ABS = 'w-full border p-2 rounded focus:outline-indigo-500 bg-white text-sm';
 let abs = { tukang: [], proyek: [], usaha: { Nama_Usaha: 'PT. Ecolum Pandu Aluvia', Alamat_Usaha: '' }, f: null, g: null, rk: null, baris: [], slip: null, rekapHtml: '', laporanHtml: '', pjDaftar: [], simpanFn: null };
+// pilihan khusus untuk pekerjaan di workshop (bukan proyek); kodenya sama dengan yang dipakai database
+const PROYEK_WORKSHOP_ABS = { Project_ID: 'WORKSHOP', Nama_Project: 'Workshop', Nama_PIC_Klien: '', Status: 'Perencanaan' };
 const tukangAbs = id => abs.tukang.find(t => t.Tukang_ID === id);
 const proyekAbs = id => abs.proyek.find(p => p.Project_ID === id);
 const namaTukangAbs = id => (tukangAbs(id) || { Nama_Lengkap: '(dihapus)' }).Nama_Lengkap;
@@ -42,7 +44,7 @@ async function siapAbs() {
         baca(k.from('Pengaturan_Absensi').select('*').eq('id', 1).maybeSingle())]);
     hideLoading();
     if (t.error || p.error || u.error) return pesanSiapAbs('<b>Tabel absensi belum siap.</b> Jalankan file <code>supabase-absensi.sql</code> di Supabase &gt; SQL Editor, lalu muat ulang halaman.<div class="text-xs mt-2">' + escAbs(sbPesan(t.error || p.error || u.error)) + '</div>');
-    abs.tukang = t.data || []; abs.proyek = p.data || []; if (u.data) abs.usaha = u.data;
+    abs.tukang = t.data || []; abs.proyek = [PROYEK_WORKSHOP_ABS].concat(p.data || []); if (u.data) abs.usaha = u.data;
     injectModalAbs();
     return true;
 }
