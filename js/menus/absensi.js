@@ -39,7 +39,7 @@ async function siapAbs() {
     const k = sbKlien();
     const baca = q => Promise.resolve(q).catch(e => ({ error: e }));
     const [t, p, u] = await Promise.all([
-        baca(k.from('Master_Tukang').select('Tukang_ID,Nama_Lengkap,Jabatan,Gaji_Harian,Tarif_Lembur,Aktif_Absen').order('Nama_Lengkap')),
+        baca(k.from('Master_Tukang').select('Tukang_ID,Nama_Lengkap,Jabatan,Gaji_Harian,Tarif_Lembur,Aktif_Absen,Bank_Nama,Bank_Rekening,Bank_Pemilik').order('Nama_Lengkap')),
         baca(k.from('Data_Project').select('Project_ID,Nama_Project,Nama_PIC_Klien,Status').order('Nama_Project')),
         baca(k.from('Pengaturan_Absensi').select('*').eq('id', 1).maybeSingle())]);
     hideLoading();
@@ -309,6 +309,10 @@ function ubahSlipAbs(id) {
             renderGaji();
         } });
 }
+function bankSlipAbs(tid) {
+    const t = tukangAbs(tid) || {}, v = x => x ? escAbs(x) : '<i>Belum diisi</i>';
+    return `<div style="grid-column:1/-1;border-top:1px solid #ddd;padding-top:4px"><b>Pembayaran</b></div><div>Nama bank: <b>${v(t.Bank_Nama)}</b></div><div>Nomor rekening: <b>${v(t.Bank_Rekening)}</b></div><div style="grid-column:1/-1">Atas nama: <b>${v(t.Bank_Pemilik)}</b></div>`;
+}
 function slipHtmlAbs(s, c) {
     const per = c.per, by = {};
     const itm = (t, pn) => { const kk = t + '|' + pn; return by[kk] = by[kk] || { t, p: pn, k: '', l: 0, kl: '' }; };
@@ -316,7 +320,7 @@ function slipHtmlAbs(s, c) {
     c.lem.filter(l => l.Tukang_ID === s.Tukang_ID).forEach(l => { const x = itm(l.Tanggal, namaProyekAbs(l.Project_ID)); x.l += +l.Jam; x.kl = l.Kegiatan || ''; });
     const rinci = Object.keys(by).sort().map((kk, i) => { const x = by[kk]; return `<tr><td>${i + 1}</td><td>${tglPanjangAbs(x.t)}</td><td>${escAbs(x.p)}</td><td>${escAbs(x.k)}${x.kl ? `<br><i>Lembur: ${escAbs(x.kl)}</i>` : ''}</td><td class="n">${x.l ? jamAbs(x.l) + ' jam' : '-'}</td></tr>`; }).join('');
     return `<div class="slip">${kopAbs('SLIP GAJI', 'Periode ' + tglLengkapAbs(per.Tanggal_Mulai) + ' – ' + tglLengkapAbs(per.Tanggal_Selesai), true)}
-      <div class="meta"><div>Nama: <b>${escAbs(s.Nama_Tukang)}</b></div><div>Tanggal bayar: <b>${tglLengkapAbs(per.Tanggal_Bayar)}</b></div><div>Jabatan: ${escAbs(s.Jabatan || '-')}</div><div>Jumlah hari kerja: ${s.Jumlah_Hari} hari</div></div>
+      <div class="meta"><div>Nama: <b>${escAbs(s.Nama_Tukang)}</b></div><div>Tanggal bayar: <b>${tglLengkapAbs(per.Tanggal_Bayar)}</b></div><div>Jabatan: ${escAbs(s.Jabatan || '-')}</div><div>Jumlah hari kerja: ${s.Jumlah_Hari} hari</div>${bankSlipAbs(s.Tukang_ID)}</div>
       <table><thead><tr><th>Keterangan</th><th class="n">Jumlah</th><th class="n">Tarif</th><th class="n">Nilai</th></tr></thead><tbody>
       <tr><td>Gaji harian</td><td class="n">${s.Jumlah_Hari} hari</td><td class="n">${rpAbs(s.Gaji_Harian)}</td><td class="n">${rpAbs(s.Upah_Pokok)}</td></tr>
       <tr><td>Lembur</td><td class="n">${jamAbs(s.Jam_Lembur)} jam</td><td class="n">${rpAbs(s.Tarif_Lembur)}</td><td class="n">${rpAbs(s.Upah_Lembur)}</td></tr>
