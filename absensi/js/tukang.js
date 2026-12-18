@@ -91,7 +91,8 @@
   function namaProyek(id) { var p = S.proyek.filter(function (x) { return x.id === id; })[0]; return p ? p.nama : ''; }
   function initPick() {
     var inp = $('#in-proyek'); if (!inp) return;
-    var last = store('last_proyek'); if (last && namaProyek(last)) { S.pid = last; inp.value = namaProyek(last); } else S.pid = null;
+    var last = store('last_proyek'); if (!(last && namaProyek(last))) last = namaProyek('WORKSHOP') ? 'WORKSHOP' : null;   // pilihan awal: proyek terakhir, atau Workshop
+    if (last) { S.pid = last; inp.value = namaProyek(last); } else S.pid = null;
   }
   function renderPick(tampil) {
     var box = $('#pick'), inp = $('#in-proyek'); if (!box) return;
