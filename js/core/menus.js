@@ -22,6 +22,7 @@ const MENUS = {
     Absensi_Gaji:       { files: ['absensi'], open: () => renderGaji() },
     Absensi_Laporan:    { files: ['absensi'], open: () => renderLaporanAbs() },
     Absensi_Rekap:      { files: ['absensi'], open: () => renderRekapAbs() },
+    Absensi_Kasbon:     { files: ['absensi'], open: () => renderKasbon() },
     Surat_Jalan:        { files: ['surat-jalan'], open: () => renderSuratJalan() },
     Master_Material:    { files: ['master'], open: () => renderMenuMaster('Master_Material') },
     Master_Jasa:        { files: ['master'], open: () => renderMenuMaster('Master_Jasa') },
