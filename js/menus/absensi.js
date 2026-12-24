@@ -297,14 +297,44 @@ async function hapusPeriodeAbs(id) {
     if (r.error) return void alert('Gagal menghapus: ' + sbPesan(r.error));
     renderGaji();
 }
-function ubahSlipAbs(id) {
+// Kasbon tukang yang bisa dicicil dari slip ini: sisa (tanpa cicilan slip ini) > 0, atau sudah punya cicilan di slip ini.
+// Mengembalikan null bila tabel kasbon belum dibuat (supabase-kasbon.sql belum dijalankan): form tampil seperti biasa.
+async function kasbonUntukSlipAbs(s) {
+    try {
+        const k = await sbKlien().from('Kasbon_Tukang').select('id,Tanggal,Keterangan,Jumlah').eq('Tukang_ID', s.Tukang_ID).order('Tanggal').order('id');
+        if (k.error) return null;
+        const ids = (k.data || []).map(x => x.id); if (!ids.length) return [];
+        const c = await sbKlien().from('Cicilan_Kasbon').select('Kasbon_ID,Slip_ID,Jumlah').in('Kasbon_ID', ids);
+        if (c.error) return null;
+        return (k.data || []).map(x => {
+            const semua = (c.data || []).filter(y => y.Kasbon_ID === x.id), ini = semua.filter(y => String(y.Slip_ID) === String(s.id)).reduce((t, y) => t + +y.Jumlah, 0);
+            return { id: x.id, Tanggal: x.Tanggal, Keterangan: x.Keterangan, Jumlah: +x.Jumlah, ini, sisa: +x.Jumlah - (semua.reduce((t, y) => t + +y.Jumlah, 0) - ini) };
+        }).filter(x => x.sisa > 0 || x.ini > 0);
+    } catch (e) { return null; }
+}
+function selaraskanPotonganKb() {   // potongan minimal sama dengan total cicilan kasbon
+    const sum = Array.from(document.querySelectorAll('.kb-cic')).reduce((t, i) => t + (parseFloat(i.value) || 0), 0), pot = document.getElementById('abf-pot');
+    if (pot && (parseFloat(pot.value) || 0) < sum) pot.value = sum;
+}
+async function ubahSlipAbs(id) {
     const s = abs.slip.slips.find(x => String(x.id) === String(id)); if (!s) return;
+    showLoading('Memuat...'); const daftar = await kasbonUntukSlipAbs(s); hideLoading();
+    const blokKasbon = daftar && daftar.length ? `<div class="mb-3 bg-amber-50 border border-amber-200 rounded p-3"><div class="text-sm font-semibold text-amber-900 mb-1"><i class="fas fa-hand-holding-usd mr-1"></i>Cicilan kasbon (termasuk dalam potongan)</div>${daftar.map(k => `<div class="flex items-center justify-between gap-2 mb-2 text-sm"><div class="min-w-0"><div class="truncate">${escAbs(k.Keterangan)}</div><div class="text-xs text-gray-500">${tglLengkapAbs(k.Tanggal)} · sisa ${rpAbs(k.sisa)}</div></div><input type="number" class="kb-cic border p-1.5 rounded w-28 text-sm text-right" min="0" max="${k.sisa}" step="1000" data-id="${k.id}" data-max="${k.sisa}" data-ket="${escAbs(k.Keterangan)}" value="${k.ini || ''}" placeholder="0" oninput="selaraskanPotonganKb()"></div>`).join('')}<div class="text-xs text-gray-500">Kosongkan bila bulan ini tidak dicicil.</div></div>` : '';
     bukaModalAbs({ judul: 'Bonus / Potongan — ' + s.Nama_Tukang,
-        isi: labelAbs('Bonus (Rp)', `<input type="number" id="abf-bonus" min="0" step="1000" value="${s.Bonus}" class="${KELAS_INPUT_ABS}">`) + labelAbs('Potongan (Rp)', `<input type="number" id="abf-pot" min="0" step="1000" value="${s.Potongan}" class="${KELAS_INPUT_ABS}">`) + labelAbs('Catatan (tampil di slip)', `<input type="text" id="abf-cat" value="${escAbs(s.Catatan)}" placeholder="contoh: kasbon" class="${KELAS_INPUT_ABS}">`),
+        isi: labelAbs('Bonus (Rp)', `<input type="number" id="abf-bonus" min="0" step="1000" value="${s.Bonus}" class="${KELAS_INPUT_ABS}">`) + labelAbs('Potongan (Rp)', `<input type="number" id="abf-pot" min="0" step="1000" value="${s.Potongan}" class="${KELAS_INPUT_ABS}">`) + blokKasbon + labelAbs('Catatan (tampil di slip)', `<input type="text" id="abf-cat" value="${escAbs(s.Catatan)}" placeholder="contoh: kasbon" class="${KELAS_INPUT_ABS}">`),
         simpan: async () => {
             const b = parseFloat(nilaiAbs('abf-bonus')) || 0, p = parseFloat(nilaiAbs('abf-pot')) || 0;
             if (b < 0 || p < 0) throw new Error('Bonus dan potongan tidak boleh negatif');
-            const r = await sbKlien().rpc('admin_ubah_slip', { p_id: s.id, p_bonus: b, p_potongan: p, p_catatan: nilaiAbs('abf-cat').trim() });
+            const cic = Array.from(document.querySelectorAll('.kb-cic')).map(i => ({ kasbon: +i.dataset.id, jumlah: Math.round(parseFloat(i.value) || 0), max: +i.dataset.max, ket: i.dataset.ket }));
+            for (const c of cic) {
+                if (c.jumlah < 0) throw new Error('Cicilan tidak boleh negatif');
+                if (c.jumlah > c.max) throw new Error(`Cicilan "${c.ket}" melebihi sisa kasbon (${rpAbs(c.max)})`);
+            }
+            const total = cic.reduce((t, c) => t + c.jumlah, 0);
+            if (total > p) throw new Error(`Total cicilan kasbon (${rpAbs(total)}) melebihi potongan (${rpAbs(p)}). Naikkan potongan.`);
+            const par = { p_id: s.id, p_bonus: b, p_potongan: p, p_catatan: nilaiAbs('abf-cat').trim() };
+            if (cic.length) par.p_cicilan = cic.map(c => ({ kasbon: c.kasbon, jumlah: c.jumlah }));
+            const r = await sbKlien().rpc('admin_ubah_slip', par);
             if (r.error) throw new Error(sbPesan(r.error));
             renderGaji();
         } });
@@ -453,3 +483,101 @@ async function hitungRekapAbs() {
 const CSS_REKAP_ABS = '<style>.rekap-abs table{border-collapse:collapse;font-size:13px;width:100%}.rekap-abs th,.rekap-abs td{border-bottom:1px solid #e5e7eb;padding:8px 10px;text-align:left;white-space:nowrap}.rekap-abs th{background:#1f2937;color:#fff}.rekap-abs .n{text-align:right}.rekap-abs .c{text-align:center}.rekap-abs .total td{background:#f3f4f6}</style>';
 function detailRekapAbs(id) { const p = proyekAbs(id); if (!p) return; document.getElementById('abf-pq').value = labelProyekAbs(p); hitungRekapAbs(); window.scrollTo(0, 0); }
 function cetakRekapAbs() { if (abs.rekapHtml) cetakAbs(abs.rekapHtml, false); }
+
+// =========================================================================
+// KASBON  (supabase-kasbon.sql)
+// Daftar kasbon tukang. Cicilan = potongan slip gaji yang dialokasikan ke kasbon (diisi di Slip Gaji > Bonus/Potongan).
+// =========================================================================
+let kb = { daftar: [], cicil: {}, cari: '' };
+const sisaKb = k => (+k.Jumlah) - (kb.cicil[k.id] || 0);
+const bukanTabelKb = e => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache|Could not find/i.test(String(e.message || '')));
+async function renderKasbon() {
+    if (!(await siapAbs())) return;
+    document.getElementById('main-content').innerHTML = kepalaAbs('Kasbon', 'fa-hand-holding-usd', tombolAbs('Tambah Kasbon', 'bukaKasbonAbs()', 'green', 'fa-plus')) + '<div id="kb-hasil"><div class="p-6 text-center text-gray-500">Memuat...</div></div>';
+    try {
+        const [d, c] = await Promise.all([
+            ambilSemuaAbs(() => sbKlien().from('Kasbon_Tukang').select('id,Tukang_ID,Tanggal,Keterangan,Jumlah').order('Tanggal', { ascending: false }).order('id', { ascending: false })),
+            ambilSemuaAbs(() => sbKlien().from('Cicilan_Kasbon').select('id,Kasbon_ID,Jumlah').order('id'))]);
+        kb.daftar = d; kb.cicil = {}; c.forEach(x => { kb.cicil[x.Kasbon_ID] = (kb.cicil[x.Kasbon_ID] || 0) + +x.Jumlah; });
+    } catch (e) {
+        return void (document.getElementById('kb-hasil').innerHTML = bukanTabelKb(e) ? '<div class="bg-yellow-50 border border-yellow-300 text-yellow-800 p-4 rounded"><b>Tabel kasbon belum siap.</b> Jalankan file <code>supabase-kasbon.sql</code> di Supabase &gt; SQL Editor, lalu muat ulang halaman.</div>' : `<div class="bg-red-50 text-red-700 p-3 rounded">${escAbs(sbPesan(e))}</div>`);
+    }
+    kb.cari = '';
+    const tot = kb.daftar.reduce((t, k) => t + +k.Jumlah, 0), sisa = kb.daftar.reduce((t, k) => t + sisaKb(k), 0), belum = kb.daftar.filter(k => sisaKb(k) > 0);
+    const kartu = (v, j, w) => `<div class="bg-white rounded-lg shadow p-3 min-w-[10rem]"><div class="text-xl font-bold ${w || ''}">${v}</div><div class="text-xs text-gray-500">${j}</div></div>`;
+    document.getElementById('kb-hasil').innerHTML = `<div class="flex flex-wrap gap-3 mb-3">${kartu(rpAbs(tot), 'total kasbon')}${kartu(rpAbs(tot - sisa), 'sudah dicicil')}${kartu(rpAbs(sisa), 'sisa kasbon', sisa > 0 ? 'text-red-600' : '')}${kartu(belum.length + ' kasbon', 'belum lunas (' + new Set(belum.map(k => k.Tukang_ID)).size + ' tukang)')}</div>
+        <div class="bg-white p-3 rounded-lg shadow mb-3"><div class="relative max-w-md"><i class="fas fa-search absolute left-3 top-3 text-gray-400"></i><input type="text" id="kb-cari" oninput="cariKasbonAbs()" placeholder="Cari nama tukang / keterangan..." class="pl-10 border p-2 rounded w-full text-sm focus:outline-indigo-500"></div></div>
+        <div id="kb-tabel"></div>`;
+    renderTabelKasbon();
+}
+function cariKasbonAbs() { kb.cari = nilaiAbs('kb-cari').trim().toLowerCase(); renderTabelKasbon(); }
+function renderTabelKasbon() {
+    const q = kb.cari;
+    const data = kb.daftar.filter(k => !q || (namaTukangAbs(k.Tukang_ID) + ' ' + k.Keterangan).toLowerCase().includes(q)).sort((a, b) => (sisaKb(a) > 0 ? 0 : 1) - (sisaKb(b) > 0 ? 0 : 1));   // belum lunas di atas; urutan tanggal tetap
+    document.getElementById('kb-tabel').innerHTML = `<div class="bg-white rounded-lg shadow overflow-x-auto"><table class="min-w-full text-left border-collapse text-sm"><thead><tr class="bg-gray-800 text-white"><th class="p-3">Tanggal</th><th class="p-3">Tukang</th><th class="p-3">Keterangan</th><th class="p-3 text-right">Jumlah</th><th class="p-3 text-right">Cicilan</th><th class="p-3 text-right">Sisa</th><th class="p-3 text-center">Status</th><th class="p-3 text-center">Aksi</th></tr></thead><tbody>
+        ${data.map(k => { const sisa = sisaKb(k), lunas = sisa <= 0; return `<tr class="border-b hover:bg-indigo-50"><td class="p-3 whitespace-nowrap">${tglLengkapAbs(k.Tanggal)}</td><td class="p-3 font-semibold">${escAbs(namaTukangAbs(k.Tukang_ID))}</td><td class="p-3 min-w-[12rem]">${escAbs(k.Keterangan)}</td><td class="p-3 text-right">${rpAbs(k.Jumlah)}</td><td class="p-3 text-right">${rpAbs(kb.cicil[k.id] || 0)}</td><td class="p-3 text-right font-bold ${lunas ? 'text-gray-400' : 'text-red-600'}">${rpAbs(sisa)}</td><td class="p-3 text-center">${lunas ? '<span class="inline-block bg-green-100 text-green-800 text-xs font-semibold px-2 py-0.5 rounded">Lunas</span>' : '<span class="inline-block bg-amber-100 text-amber-800 text-xs font-semibold px-2 py-0.5 rounded">Belum lunas</span>'}</td><td class="p-3 text-center whitespace-nowrap"><button type="button" class="bg-indigo-500 text-white px-2 py-1.5 rounded text-xs mx-0.5" title="Riwayat cicilan" data-id="${k.id}" onclick="lihatKasbonAbs(this.dataset.id)"><i class="fas fa-eye"></i></button><button type="button" class="bg-yellow-500 text-white px-2 py-1.5 rounded text-xs mx-0.5" title="Edit" data-id="${k.id}" onclick="bukaKasbonAbs(this.dataset.id)"><i class="fas fa-edit"></i></button><button type="button" class="bg-red-500 text-white px-2 py-1.5 rounded text-xs mx-0.5" title="Hapus" data-id="${k.id}" onclick="hapusKasbonAbs(this.dataset.id)"><i class="fas fa-trash"></i></button></td></tr>`; }).join('') || kosongAbs(8, q ? 'Tidak ada kasbon yang cocok' : 'Belum ada kasbon')}</tbody></table></div>`;
+}
+// kolom tukang: dicari dengan mengetik (mengambil dari Master_Tukang)
+const labelTukangKb = t => t ? t.Nama_Lengkap + (t.Jabatan ? ' — ' + t.Jabatan : '') : '';
+function kolomTukangKb(selId, kunci) {
+    const cur = tukangAbs(selId);
+    return labelAbs('Tukang', `<div class="relative"><input type="text" id="abf-tkq" autocomplete="off" spellcheck="false" placeholder="Ketik untuk mencari tukang" value="${escAbs(labelTukangKb(cur))}" ${kunci ? 'disabled' : ''} oninput="cariTukangKb(true)" onfocus="this.select();cariTukangKb(false,true)" onblur="tutupTukangKb()" class="${KELAS_INPUT_ABS}${kunci ? ' bg-gray-100' : ''}"><input type="hidden" id="abf-tkid" value="${cur ? escAbs(cur.Tukang_ID) : ''}"><div id="abf-tksugg" class="hidden absolute z-10 left-0 right-0 bg-white border rounded shadow-lg max-h-56 overflow-y-auto"></div></div>`);
+}
+function cariTukangKb(ketik, semua) {
+    const inp = document.getElementById('abf-tkq'), hid = document.getElementById('abf-tkid'), box = document.getElementById('abf-tksugg'); if (!inp || !box) return;
+    const q = semua ? '' : inp.value.trim().toLowerCase();
+    if (ketik) { const sama = abs.tukang.filter(t => labelTukangKb(t).toLowerCase() === q); hid.value = sama.length === 1 ? sama[0].Tukang_ID : ''; }
+    const h = abs.tukang.filter(t => !q || (labelTukangKb(t) + ' ' + t.Tukang_ID).toLowerCase().includes(q)).slice(0, 30);
+    box.innerHTML = h.length ? h.map(t => `<button type="button" data-id="${escAbs(t.Tukang_ID)}" onmousedown="pilihTukangKb(this.dataset.id)" class="block w-full text-left px-3 py-2 text-sm hover:bg-indigo-50 border-b">${escAbs(labelTukangKb(t))}${t.Aktif_Absen ? '' : ' <span class="text-xs text-gray-400">(nonaktif)</span>'}</button>`).join('') : '<div class="px-3 py-2 text-sm text-gray-500">Tukang tidak ditemukan</div>';
+    box.classList.remove('hidden');
+}
+function pilihTukangKb(id) { const t = tukangAbs(id); if (!t) return; document.getElementById('abf-tkq').value = labelTukangKb(t); document.getElementById('abf-tkid').value = id; tutupTukangKb(); }
+function tutupTukangKb() { const b = document.getElementById('abf-tksugg'); if (b) b.classList.add('hidden'); }
+
+function bukaKasbonAbs(id) {
+    const x = id ? kb.daftar.find(k => String(k.id) === String(id)) : null; if (id && !x) return;
+    const dicicil = x ? (kb.cicil[x.id] || 0) : 0;
+    bukaModalAbs({ judul: x ? 'Edit Kasbon' : 'Tambah Kasbon', ok: x ? 'Simpan Perubahan' : 'Simpan',
+        isi: kolomTukangKb(x ? x.Tukang_ID : '', dicicil > 0) + (dicicil > 0 ? '<p class="text-xs text-gray-500 -mt-2 mb-3">Tukang tidak bisa diganti karena kasbon ini sudah dicicil.</p>' : '') +
+            labelAbs('Tanggal', `<input type="date" id="abf-tgl" value="${x ? x.Tanggal : hariIniAbs()}" class="${KELAS_INPUT_ABS}">`) +
+            labelAbs('Keterangan kasbon', `<input type="text" id="abf-ket" maxlength="200" value="${escAbs(x ? x.Keterangan : '')}" placeholder="contoh: Kasbon untuk biaya sekolah anak" class="${KELAS_INPUT_ABS}">`) +
+            labelAbs('Jumlah kasbon (Rp)', `<input type="number" id="abf-jml" min="1" step="1000" value="${x ? +x.Jumlah : ''}" class="${KELAS_INPUT_ABS}">`) +
+            (dicicil > 0 ? `<p class="text-xs text-gray-500">Sudah dicicil ${rpAbs(dicicil)}; jumlah kasbon tidak boleh lebih kecil dari itu.</p>` : '<p class="text-xs text-gray-500">Cicilan diisi di menu Slip Gaji (Bonus / Potongan) setiap periode gaji.</p>'),
+        simpan: async () => {
+            const v = { Tukang_ID: nilaiAbs('abf-tkid'), Tanggal: nilaiAbs('abf-tgl'), Keterangan: nilaiAbs('abf-ket').trim(), Jumlah: Math.round(parseFloat(nilaiAbs('abf-jml')) || 0) };
+            if (!v.Tukang_ID) throw new Error('Pilih tukang dari daftar yang muncul saat mengetik');
+            if (!v.Tanggal) throw new Error('Tanggal harus diisi');
+            if (v.Keterangan.length < 3) throw new Error('Keterangan kasbon harus diisi');
+            if (!(v.Jumlah > 0)) throw new Error('Jumlah kasbon harus lebih dari 0');
+            if (x && v.Jumlah < dicicil) throw new Error(`Jumlah kasbon tidak boleh lebih kecil dari cicilan yang sudah dibayar (${rpAbs(dicicil)})`);
+            const k = sbKlien().from('Kasbon_Tukang'), r = x ? await k.update(v).eq('id', x.id) : await k.insert(v);
+            if (r.error) throw new Error(sbPesan(r.error));
+            renderKasbon();
+        } });
+}
+async function hapusKasbonAbs(id) {
+    const x = kb.daftar.find(k => String(k.id) === String(id)); if (!x) return;
+    if (kb.cicil[x.id] > 0) return void alert(`Kasbon "${x.Keterangan}" sudah punya cicilan (${rpAbs(kb.cicil[x.id])}) di slip gaji, jadi tidak bisa dihapus.\nKosongkan dulu cicilannya di menu Slip Gaji (Bonus / Potongan).`);
+    if (!confirm(`Hapus kasbon ${namaTukangAbs(x.Tukang_ID)} sebesar ${rpAbs(x.Jumlah)} (${x.Keterangan})?`)) return;
+    const r = await sbKlien().from('Kasbon_Tukang').delete().eq('id', x.id);
+    if (r.error) return void alert('Gagal menghapus: ' + sbPesan(r.error));
+    renderKasbon();
+}
+// Ikon mata: riwayat cicilan satu kasbon (dari slip gaji periode mana saja)
+async function lihatKasbonAbs(id) {
+    const x = kb.daftar.find(k => String(k.id) === String(id)); if (!x) return;
+    showLoading('Memuat riwayat cicilan...');
+    let baris = [];
+    try {
+        const c = await sbKlien().from('Cicilan_Kasbon').select('Slip_ID,Jumlah').eq('Kasbon_ID', x.id); if (c.error) throw c.error;
+        const sl = (c.data || []).length ? await sbKlien().from('Slip_Gaji').select('id,Periode_ID').in('id', c.data.map(y => y.Slip_ID)) : { data: [] }; if (sl.error) throw sl.error;
+        const pr = (sl.data || []).length ? await sbKlien().from('Periode_Gaji').select('id,Tanggal_Mulai,Tanggal_Selesai,Tanggal_Bayar').in('id', sl.data.map(y => y.Periode_ID)) : { data: [] }; if (pr.error) throw pr.error;
+        baris = (c.data || []).map(y => { const s = (sl.data || []).find(z => z.id === y.Slip_ID) || {}, p = (pr.data || []).find(z => z.id === s.Periode_ID) || {}; return { jml: +y.Jumlah, p }; }).sort((a, b) => String(a.p.Tanggal_Bayar || '').localeCompare(String(b.p.Tanggal_Bayar || '')));
+    } catch (e) { hideLoading(); return void alert('Gagal memuat: ' + sbPesan(e)); }
+    hideLoading();
+    const sisa = sisaKb(x);
+    bukaModalAbs({ judul: 'Riwayat Cicilan — ' + namaTukangAbs(x.Tukang_ID), ok: 'Tutup', lebar: '34rem',
+        isi: `<div class="bg-gray-50 border rounded p-3 text-sm mb-3"><div class="font-semibold">${escAbs(x.Keterangan)}</div><div class="text-xs text-gray-500 mb-2">${tglLengkapAbs(x.Tanggal)}</div><div class="grid grid-cols-3 gap-2 text-center"><div><div class="text-xs text-gray-500">Kasbon</div><div class="font-bold">${rpAbs(x.Jumlah)}</div></div><div><div class="text-xs text-gray-500">Dicicil</div><div class="font-bold">${rpAbs(kb.cicil[x.id] || 0)}</div></div><div><div class="text-xs text-gray-500">Sisa</div><div class="font-bold ${sisa > 0 ? 'text-red-600' : 'text-green-600'}">${rpAbs(sisa)}</div></div></div></div>
+            <table class="min-w-full text-sm"><thead><tr class="bg-gray-100"><th class="p-2 text-left">Periode gaji</th><th class="p-2 text-left">Dibayar</th><th class="p-2 text-right">Cicilan</th></tr></thead><tbody>${baris.map(b => `<tr class="border-t"><td class="p-2">${b.p.Tanggal_Mulai ? tglPendekAbs(b.p.Tanggal_Mulai) + ' – ' + tglLengkapAbs(b.p.Tanggal_Selesai) : '-'}</td><td class="p-2">${b.p.Tanggal_Bayar ? tglLengkapAbs(b.p.Tanggal_Bayar) : '-'}</td><td class="p-2 text-right font-semibold">${rpAbs(b.jml)}</td></tr>`).join('') || kosongAbs(3, 'Belum ada cicilan')}</tbody></table>`,
+        simpan: async () => {} });
+}
