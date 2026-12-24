@@ -263,21 +263,39 @@ async function renderStokData(notice) {
 function cariStok() { stokCari = document.getElementById('cari-stok').value.trim().toLowerCase(); currentPageStok = 1; renderTabelStokAktual(); renderRekapAlokasi(); renderTabelStokLog(); }
 function ubahFilterKolamStok() { stokKolam = document.getElementById('filter-kolam-stok').value; currentPageStok = 1; renderTabelStokAktual(); }
 
-function renderTabelStokAktual() {
-    const data = gudangKolam.map((k, idx) => ({ k, idx })).filter(({ k }) => {
-        if (stokKolam === 'umum' && k.Kolam !== 'Umum') return false;
-        if (stokKolam === 'project' && k.Kolam !== 'Project') return false;
-        return !stokCari || String(k.Nama_Item || '').toLowerCase().includes(stokCari) || (k.Kolam === 'Project' && labelProjectStok(k.Project_ID).toLowerCase().includes(stokCari));
+// Satu barang = satu baris (Stok Umum + semua alokasi project digabung). Rincian per project ada di ikon mata.
+let stokItemList = [];
+function kumpulItemStok() {
+    const m = new Map();
+    gudangKolam.forEach((k, idx) => {
+        let e = m.get(k.Nama_Item); if (!e) m.set(k.Nama_Item, e = { nama: k.Nama_Item, satuan: k.Satuan || '', umum: 0, alok: 0, nilai: 0, kolam: [], adaUmum: false, adaAlok: false });
+        e.kolam.push({ k, idx }); e.nilai += k.Nilai || 0; if (!e.satuan && k.Satuan) e.satuan = k.Satuan;
+        if (k.Kolam === 'Umum') { e.umum += k.Stok; e.adaUmum = true; } else { e.alok += k.Stok; e.adaAlok = true; }
     });
-    const tot = Math.ceil(data.length / 10) || 1; const slice = data.slice((currentPageStok - 1) * 10, currentPageStok * 10);
-    let h = `<div class="overflow-x-auto"><table class="min-w-full text-left text-sm mb-4"><thead><tr class="bg-gray-800 text-white"><th class="p-3">Nama Material</th><th class="p-3">Alokasi</th><th class="p-3 text-center">Stok</th><th class="p-3 text-right">Harga / Satuan</th><th class="p-3 text-right">Nilai Stok</th><th class="p-3 text-center no-print">Aksi</th></tr></thead><tbody>`;
-    if (slice.length === 0) h += `<tr><td colspan="6" class="p-4 text-center italic text-gray-500">${(stokCari || stokKolam !== 'semua') ? 'Tidak ada stok yang cocok.' : 'Gudang kosong.'}</td></tr>`;
-    slice.forEach(({ k, idx }) => {
-        const umum = k.Kolam === 'Umum';
-        const badge = umum ? `<span class="inline-block bg-green-100 text-green-800 text-xs font-semibold px-2 py-0.5 rounded">Stok Umum</span>` : `<span class="inline-block bg-indigo-100 text-indigo-800 text-xs font-semibold px-2 py-0.5 rounded"><i class="fas fa-user-tag mr-1"></i>${escStok(labelProjectStok(k.Project_ID))}</span>`;
-        const aksi = `<button onclick="editStok(${idx})" title="Edit stok, harga, atau alokasi" class="text-blue-500 mx-1"><i class="fas fa-edit"></i></button>` +
-            (umum ? `<button onclick="hapusStok(${idx})" title="Hapus item stok (semua kolam)" class="text-red-500 mx-1"><i class="fas fa-trash"></i></button>` : '');
-        h += `<tr class="border-b hover:bg-gray-50"><td class="p-3 font-semibold text-gray-700">${escStok(k.Nama_Item)} <span class="text-xs text-gray-400">(${escStok(k.Satuan || '-')})</span></td><td class="p-3">${badge}</td><td class="p-3 text-center text-lg font-bold ${k.Stok<=0?'text-red-500 bg-red-50':'text-green-600 bg-green-50'}">${bulatStok(k.Stok)}</td><td class="p-3 text-right">${rpStok(k.Harga)}</td><td class="p-3 text-right font-bold">${rpStok(k.Nilai)}</td><td class="p-3 text-center no-print whitespace-nowrap">${aksi}</td></tr>`;
+    m.forEach(e => {
+        const pos = e.kolam.filter(x => x.k.Stok > 0), q = pos.reduce((t, x) => t + x.k.Stok, 0), v = pos.reduce((t, x) => t + x.k.Stok * x.k.Harga, 0);
+        const um = e.kolam.find(x => x.k.Kolam === 'Umum');
+        e.harga = q > 0 ? Math.round(v / q * 100) / 100 : (um ? um.k.Harga : (e.kolam[0] ? e.kolam[0].k.Harga : 0));   // rata-rata berbobot bila harga tiap kolam berbeda
+        e.jmlProject = e.kolam.filter(x => x.k.Kolam === 'Project' && x.k.Stok > 0).length;
+    });
+    return Array.from(m.values()).sort((a, b) => String(a.nama).localeCompare(String(b.nama), 'id'));
+}
+const selStok = n => { const v = bulatStok(n); return `<span class="font-bold ${v < 0 ? 'text-red-600' : v === 0 ? 'text-gray-400' : 'text-gray-800'}">${v}</span>`; };
+
+function renderTabelStokAktual() {
+    stokItemList = kumpulItemStok();
+    const data = stokItemList.map((e, i) => ({ e, i })).filter(({ e }) => {
+        if (stokKolam === 'umum' && !e.adaUmum) return false;
+        if (stokKolam === 'project' && !e.adaAlok) return false;
+        return !stokCari || String(e.nama || '').toLowerCase().includes(stokCari) || e.kolam.some(x => x.k.Kolam === 'Project' && labelProjectStok(x.k.Project_ID).toLowerCase().includes(stokCari));
+    });
+    const tot = Math.ceil(data.length / 10) || 1; if (currentPageStok > tot) currentPageStok = tot;
+    const slice = data.slice((currentPageStok - 1) * 10, currentPageStok * 10);
+    let h = `<div class="overflow-x-auto"><table class="min-w-full text-left text-sm mb-4"><thead><tr class="bg-gray-800 text-white"><th class="p-3">Nama Barang</th><th class="p-3 text-center">Stok Umum</th><th class="p-3 text-center">Stok Alokasi</th><th class="p-3 text-center">Jml Project</th><th class="p-3 text-right">Harga / Satuan</th><th class="p-3 text-right">Nilai Stok</th><th class="p-3 text-center no-print">Aksi</th></tr></thead><tbody>`;
+    if (slice.length === 0) h += `<tr><td colspan="7" class="p-4 text-center italic text-gray-500">${(stokCari || stokKolam !== 'semua') ? 'Tidak ada stok yang cocok.' : 'Gudang kosong.'}</td></tr>`;
+    slice.forEach(({ e, i }) => {
+        const aksi = `<button onclick="detailBarangStok(${i})" title="Lihat detail stok" class="text-indigo-500 mx-1"><i class="fas fa-eye"></i></button><button onclick="editBarangStok(${i})" title="Edit harga barang" class="text-blue-500 mx-1"><i class="fas fa-edit"></i></button><button onclick="hapusBarangStok(${i})" title="Hapus barang dari stok" class="text-red-500 mx-1"><i class="fas fa-trash"></i></button>`;
+        h += `<tr class="border-b hover:bg-gray-50"><td class="p-3 font-semibold text-gray-700">${escStok(e.nama)} <span class="text-xs text-gray-400">(${escStok(e.satuan || '-')})</span></td><td class="p-3 text-center text-base">${selStok(e.umum)}</td><td class="p-3 text-center text-base">${selStok(e.alok)}</td><td class="p-3 text-center">${e.jmlProject ? `<span class="inline-block bg-indigo-100 text-indigo-800 text-xs font-semibold px-2 py-0.5 rounded">${e.jmlProject} project</span>` : '<span class="text-gray-400">-</span>'}</td><td class="p-3 text-right">${rpStok(e.harga)}</td><td class="p-3 text-right font-bold">${rpStok(e.nilai)}</td><td class="p-3 text-center no-print whitespace-nowrap">${aksi}</td></tr>`;
     });
     document.getElementById('area-stok').innerHTML = h + `</tbody></table></div><div class="flex justify-between items-center text-sm text-gray-600 mt-2"><span>Hal ${currentPageStok} dari ${tot}</span><div class="flex gap-2"><button onclick="if(currentPageStok>1){currentPageStok--;renderTabelStokAktual();}" class="px-3 py-1 border rounded bg-white hover:bg-gray-100">Prev</button><button onclick="if(currentPageStok<${tot}){currentPageStok++;renderTabelStokAktual();}" class="px-3 py-1 border rounded bg-white hover:bg-gray-100">Next</button></div></div>`;
 }
@@ -288,6 +306,45 @@ function bukaPanelStok(html, warna) {
     p.scrollIntoView && p.scrollIntoView({ block: 'nearest' });
 }
 function namaKolamStok(k) { return k.Kolam === 'Umum' ? 'Stok Umum' : 'Alokasi ' + labelProjectStok(k.Project_ID); }
+
+// Ikon mata: rincian satu barang (stok umum + alokasi tiap project). Pensil di tiap baris = koreksi jumlah / pindah alokasi kolam itu.
+function detailBarangStok(i) {
+    const e = stokItemList[i]; if (!e) return; stokAksi = { jenis: 'detail', nama: e.nama };
+    const baris = e.kolam.slice().sort((a, b) => (a.k.Kolam === 'Umum' ? -1 : b.k.Kolam === 'Umum' ? 1 : labelProjectStok(a.k.Project_ID).localeCompare(labelProjectStok(b.k.Project_ID), 'id')));
+    const pensil = x => `<button onclick="editStok(${x.idx})" title="Koreksi jumlah atau pindah alokasi" class="text-blue-500"><i class="fas fa-edit"></i></button>`;
+    bukaPanelStok(`<div class="flex justify-between items-start gap-3 mb-3"><h4 class="font-bold text-indigo-800"><i class="fas fa-eye mr-2"></i>Detail Stok: ${escStok(e.nama)} <span class="text-xs font-normal text-gray-500">(${escStok(e.satuan || '-')})</span></h4><button onclick="tutupPanelStok()" class="text-gray-500 hover:text-gray-700 text-sm"><i class="fas fa-times mr-1"></i>Tutup</button></div>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3 text-sm"><div class="bg-white border rounded p-2"><div class="text-xs text-gray-500">Stok Umum</div><div class="text-lg">${selStok(e.umum)}</div></div><div class="bg-white border rounded p-2"><div class="text-xs text-gray-500">Stok Alokasi (semua project)</div><div class="text-lg">${selStok(e.alok)}</div></div><div class="bg-white border rounded p-2"><div class="text-xs text-gray-500">Jumlah project</div><div class="text-lg font-bold">${e.jmlProject}</div></div><div class="bg-white border rounded p-2"><div class="text-xs text-gray-500">Nilai stok</div><div class="text-lg font-bold">${rpStok(e.nilai)}</div></div></div>
+    <div class="overflow-x-auto bg-white border rounded"><table class="min-w-full text-sm"><thead><tr class="bg-gray-100 text-gray-700"><th class="p-2 text-left">Alokasi</th><th class="p-2 text-center">Stok</th><th class="p-2 text-right">Harga / Satuan</th><th class="p-2 text-right">Nilai</th><th class="p-2 text-center">Koreksi</th></tr></thead><tbody>${baris.map(x => `<tr class="border-t"><td class="p-2">${x.k.Kolam === 'Umum' ? '<span class="inline-block bg-green-100 text-green-800 text-xs font-semibold px-2 py-0.5 rounded">Stok Umum</span>' : `<span class="inline-block bg-indigo-100 text-indigo-800 text-xs font-semibold px-2 py-0.5 rounded"><i class="fas fa-user-tag mr-1"></i>${escStok(labelProjectStok(x.k.Project_ID))}</span>`}</td><td class="p-2 text-center">${selStok(x.k.Stok)}</td><td class="p-2 text-right">${rpStok(x.k.Harga)}</td><td class="p-2 text-right">${rpStok(x.k.Nilai)}</td><td class="p-2 text-center">${pensil(x)}</td></tr>`).join('')}</tbody></table></div>`, 'indigo');
+}
+
+// Edit barang: harga / satuan. Nama barang dikunci di sini (ganti nama lewat Data Master > Material, otomatis ikut ke stok & RAP).
+function editBarangStok(i) {
+    const e = stokItemList[i]; if (!e) return; stokAksi = { jenis: 'harga', nama: e.nama };
+    const adaStok = e.kolam.some(x => x.k.Stok > 0);
+    bukaPanelStok(`<h4 class="font-bold text-orange-700 mb-3"><i class="fas fa-edit mr-2"></i>Edit Barang: ${escStok(e.nama)} <span class="text-xs font-normal text-gray-500">(${escStok(e.satuan || '-')})</span></h4>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+        <div><label class="block text-xs font-semibold mb-1">Nama barang</label><input type="text" value="${escStok(e.nama)}" disabled class="w-full border p-2 rounded text-sm bg-gray-100 text-gray-600"></div>
+        <div><label class="block text-xs font-semibold mb-1">Harga / satuan (semua stok barang ini)</label><input type="number" id="h-harga" value="${Math.round(e.harga)}" ${adaStok ? '' : 'disabled'} class="w-full border p-2 rounded text-sm"></div>
+        <div><label class="block text-xs font-semibold mb-1">Alasan</label><input type="text" id="h-ref" value="Koreksi harga" class="w-full border p-2 rounded text-sm"></div>
+    </div>
+    <div class="flex gap-2"><button onclick="tutupPanelStok()" class="bg-gray-400 text-white px-4 py-2 rounded text-sm">Batal</button><button onclick="simpanHargaBarangStok(${i})" ${adaStok ? '' : 'disabled'} class="bg-orange-500 hover:bg-orange-600 text-white font-bold px-4 py-2 rounded text-sm ${adaStok ? '' : 'opacity-50'}">Simpan</button></div>
+    <p class="text-xs text-gray-500 mt-2">${adaStok ? 'Harga baru berlaku untuk seluruh stok barang ini (umum dan semua alokasi project) dan tercatat di Riwayat. ' : 'Barang ini belum punya stok, jadi harga belum bisa diubah. '}Untuk mengoreksi jumlah atau memindahkan alokasi, buka ikon mata lalu klik pensil pada baris yang dituju. Untuk mengganti nama barang, ubah di Data Master &gt; Material.</p>`, 'orange');
+}
+async function simpanHargaBarangStok(i) {
+    const e = stokItemList[i]; if (!e || !stokAksi || stokAksi.jenis !== 'harga' || stokAksi.nama !== e.nama) return;
+    const P = parseFloat(document.getElementById('h-harga').value), ref = document.getElementById('h-ref').value || 'Koreksi harga';
+    if (isNaN(P) || P <= 0) return alert('Harga / satuan harus lebih dari 0!');
+    const tgl = tglLokalStok(), baris = [], sat = e.satuan || '';
+    const tambah = (jenis, qty, harga, kategori, proj) => { qty = bulatStok(qty); harga = bulatStok(harga); if (qty > 0) baris.push(["STK-" + (Date.now() + baris.length), tgl, e.nama, jenis, kategori, proj, jenis === 'Masuk' ? qty : 0, jenis === 'Keluar' ? qty : 0, sat, harga, qty * harga, ref]); };
+    e.kolam.filter(x => x.k.Stok > 0 && Math.abs(P - x.k.Harga) >= 1).forEach(x => {   // tiap kolam: keluarkan di harga lama, masukkan di harga baru
+        const pid = x.k.Project_ID || '', kat = pid ? 'Koreksi Alokasi' : 'Penyesuaian';
+        tambah('Keluar', x.k.Stok, x.k.Harga, `${kat} (Keluar)`, pid); tambah('Masuk', x.k.Stok, P, `${kat} (Masuk)`, pid);
+    });
+    if (!baris.length) return alert('Harga tidak berubah.');
+    showLoading('Menyimpan harga...');
+    for (const r of baris) { const res = await apiSaveMaster('Data_Kartu_Stok', r); if (!res.success) { hideLoading(); alert(res.message); return renderStokData(); } }
+    renderStokData(`Harga ${e.nama} diubah menjadi ${rpStok(P)} / ${sat || 'satuan'} (${baris.length / 2} kolam diperbarui).`);
+}
 
 // Edit = koreksi stok/harga satu kolam DAN/ATAU pindah alokasi (umum <-> project, project <-> project).
 // Riwayat lama tidak diubah; semua perubahan dicatat sebagai transaksi baru.
@@ -378,19 +435,22 @@ async function simpanKoreksiStok() {
     renderStokData(pindah ? `${M} ${sat} ${nama} dipindah dari ${namaKolamStok(k)} ke ${tujuanNama}.` : `Koreksi ${nama} (${namaKolamStok(k)}) tersimpan: ${baris.length} transaksi penyesuaian.`);
 }
 
-// Hapus item stok = hapus seluruh baris transaksi item itu di Data_Kartu_Stok (semua kolam; dari bawah ke atas agar nomor baris tetap benar).
-async function hapusStok(idx) {
-    const k = gudangKolam[idx]; if (!k) return;
-    const nama = k.Nama_Item, rows = gudangLogs.filter(l => (l.Nama_Material || l.Nama_Item) === nama);
+// Hapus barang dari stok. Aman: hanya bila Stok Umum kosong; alokasi project tidak pernah ikut terhapus diam-diam.
+// Bila seluruh stok barang itu sudah 0, seluruh baris transaksinya di Data_Kartu_Stok dihapus (dari bawah ke atas agar nomor baris tetap benar).
+async function hapusBarangStok(i) {
+    const e = stokItemList[i]; if (!e) return;
+    const nama = e.nama, umum = bulatStok(e.umum), proj = e.kolam.filter(x => x.k.Kolam === 'Project' && bulatStok(x.k.Stok) !== 0);
+    if (umum !== 0) return alert(`Stok Umum "${nama}" masih ${umum} ${e.satuan || ''}.\nKosongkan dulu (Barang Keluar, atau pindahkan lewat ikon mata) sebelum dihapus.`);
+    if (proj.length) return alert(`"${nama}" masih punya stok alokasi di ${proj.length} project (${proj.slice(0, 3).map(x => labelProjectStok(x.k.Project_ID)).join(', ')}${proj.length > 3 ? ', ...' : ''}).\nStok alokasi tidak ikut dihapus. Kosongkan atau pindahkan dulu lewat ikon mata.`);
+    const rows = gudangLogs.filter(l => (l.Nama_Material || l.Nama_Item) === nama);
     const pakai = rows.filter(l => parseFloat(l.Qty_Keluar) > 0 && l.Project_ID && String(l.Kategori_Alokasi).indexOf('Dipakai Project') === 0).length;
-    const alok = gudangKolam.filter(x => x.Nama_Item === nama && x.Kolam === 'Project').length;
-    if (!confirm(`Hapus item "${nama}" dari stok?\n\nSeluruh stok item ini (stok umum${alok ? ' dan ' + alok + ' alokasi project' : ''}) hilang: ${rows.length} baris riwayat terhapus permanen.${pakai ? `\n${pakai} transaksi pemakaian project ikut terhapus dan akan mengubah biaya material project tersebut.` : ''}\n\nTidak bisa dibatalkan.`)) return;
-    showLoading("Menghapus item stok...");
+    if (!confirm(`Hapus barang "${nama}" dari stok?\n\nStoknya sudah 0. ${rows.length} baris riwayat terhapus permanen.${pakai ? `\n${pakai} transaksi pemakaian project ikut terhapus dan akan mengubah biaya material project tersebut.` : ''}\n\nTidak bisa dibatalkan.`)) return;
+    showLoading("Menghapus barang dari stok...");
     for (const r of rows.slice().sort((a, b) => b.rowIndex - a.rowIndex)) {
         const res = await apiDeleteMaster('Data_Kartu_Stok', r.rowIndex);
         if (!res.success) { hideLoading(); alert(res.message); return renderStokData(); }
     }
-    renderStokData(`Item ${nama} dihapus dari stok.`);
+    renderStokData(`Barang ${nama} dihapus dari stok.`);
 }
 
 function renderTabelStokLog() {
