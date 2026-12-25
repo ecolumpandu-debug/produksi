@@ -343,14 +343,14 @@ function bankSlipAbs(tid) {
     const t = tukangAbs(tid) || {}, v = x => x ? escAbs(x) : '<i>Belum diisi</i>';
     return `<div style="grid-column:1/-1;border-top:1px solid #ddd;padding-top:4px"><b>Pembayaran</b></div><div style="grid-column:1/-1">Nama bank: <b>${v(t.Bank_Nama)}</b></div><div style="grid-column:1/-1">Nomor rekening: <b>${v(t.Bank_Rekening)}</b></div><div style="grid-column:1/-1">Atas nama: <b>${v(t.Bank_Pemilik)}</b></div>`;
 }
-// Sisa kasbon tiap tukang SETELAH cicilan periode ini = total kasbon (tanggal s/d akhir periode) - cicilan di slip periode ini dan sebelumnya.
+// Per tukang: total kasbon sebelum cicilan periode ini, cicilan di slip periode ini, dan sisa setelahnya (kasbon bertanggal s/d akhir periode, dikurangi cicilan di slip periode ini dan sebelumnya).
 // null bila tabel kasbon belum dibuat (slip tampil tanpa baris Kasbon).
 async function muatSisaKasbonAbs(per, slips) {
     try {
         const k = sbKlien(), tids = Array.from(new Set(slips.map(x => x.Tukang_ID)));
         const kr = await k.from('Kasbon_Tukang').select('id,Tukang_ID,Tanggal,Jumlah').in('Tukang_ID', tids); if (kr.error) return null;
-        const kas = kr.data || [], sisa = {}; tids.forEach(t => { sisa[t] = 0; });
-        if (!kas.length) return sisa;
+        const kas = kr.data || [], hasil = {}; tids.forEach(t => { hasil[t] = { total: 0, cicilan: 0, sisa: 0 }; });
+        if (!kas.length) return hasil;
         const cr = await k.from('Cicilan_Kasbon').select('Kasbon_ID,Slip_ID,Jumlah').in('Kasbon_ID', kas.map(x => x.id)); if (cr.error) return null;
         const cic = cr.data || [], sid = Array.from(new Set(cic.map(x => x.Slip_ID))), selesai = {};
         if (sid.length) {
@@ -359,10 +359,24 @@ async function muatSisaKasbonAbs(per, slips) {
             const pr = pid.length ? await k.from('Periode_Gaji').select('id,Tanggal_Selesai').in('id', pid) : { data: [] }; if (pr.error) return null;
             (sr.data || []).forEach(x => { const p = (pr.data || []).find(y => y.id === x.Periode_ID); if (p) selesai[x.id] = p.Tanggal_Selesai; });
         }
+        const slipTukang = {}; slips.forEach(x => { slipTukang[x.id] = x.Tukang_ID; });
         const dihitung = c => selesai[c.Slip_ID] && selesai[c.Slip_ID] <= per.Tanggal_Selesai;   // cicilan sampai dengan slip ini
-        kas.forEach(x => { const cc = cic.filter(c => c.Kasbon_ID === x.id && dihitung(c)); if (x.Tanggal <= per.Tanggal_Selesai || cc.length) sisa[x.Tukang_ID] += +x.Jumlah - cc.reduce((t, c) => t + +c.Jumlah, 0); });
-        return sisa;
+        kas.forEach(x => {
+            const cc = cic.filter(c => c.Kasbon_ID === x.id && dihitung(c)); if (!(x.Tanggal <= per.Tanggal_Selesai || cc.length)) return;
+            const h = hasil[x.Tukang_ID], ini = cc.filter(c => slipTukang[c.Slip_ID] === x.Tukang_ID).reduce((t, c) => t + +c.Jumlah, 0);   // cicilan di slip periode ini
+            h.cicilan += ini; h.sisa += +x.Jumlah - cc.reduce((t, c) => t + +c.Jumlah, 0);
+        });
+        Object.keys(hasil).forEach(t => { hasil[t].total = hasil[t].sisa + hasil[t].cicilan; });   // total kasbon sebelum cicilan periode ini
+        return hasil;
     } catch (e) { return null; }
+}
+// Baris di bawah Lembur: Total kasbon, Cicilan, Sisa Kasbon (+ Potongan lain bila potongan melebihi cicilan kasbon).
+// Tanpa data kasbon (tabel belum dibuat): satu baris Potongan saja.
+function bagianKasbonSlipAbs(s, c) {
+    const bar = (l, v) => `<tr><td colspan="3">${l}</td><td class="n">${v}</td></tr>`, pot = +s.Potongan || 0, cat = s.Catatan && !+s.Bonus && pot ? ' (' + escAbs(s.Catatan) + ')' : '';
+    if (!c.kasbon) return pot ? bar('Potongan' + cat, '- ' + rpAbs(pot)) : '';
+    const k = c.kasbon[s.Tukang_ID] || { total: 0, cicilan: 0, sisa: 0 }, lain = Math.max(0, pot - k.cicilan);
+    return bar('Total kasbon :', rpAbs(Math.max(0, k.total))) + bar('Cicilan' + (lain ? '' : cat) + ' :', (k.cicilan ? '- ' : '') + rpAbs(k.cicilan)) + bar('Sisa kasbon :', rpAbs(Math.max(0, k.sisa))) + (lain ? bar('Potongan lain' + cat + ' :', '- ' + rpAbs(lain)) : '');
 }
 function slipHtmlAbs(s, c) {
     const per = c.per, by = {};
@@ -376,8 +390,7 @@ function slipHtmlAbs(s, c) {
       <tr><td>Gaji harian</td><td class="n">${s.Jumlah_Hari} hari</td><td class="n">${rpAbs(s.Gaji_Harian)}</td><td class="n">${rpAbs(s.Upah_Pokok)}</td></tr>
       <tr><td>Lembur</td><td class="n">${jamAbs(s.Jam_Lembur)} jam</td><td class="n">${rpAbs(s.Tarif_Lembur)}</td><td class="n">${rpAbs(s.Upah_Lembur)}</td></tr>
       ${+s.Bonus ? `<tr><td colspan="3">Bonus${s.Catatan ? ' (' + escAbs(s.Catatan) + ')' : ''}</td><td class="n">${rpAbs(s.Bonus)}</td></tr>` : ''}
-      ${c.kasbon ? `<tr><td colspan="3">Kasbon :</td><td class="n">${rpAbs(Math.max(0, c.kasbon[s.Tukang_ID] || 0))}</td></tr>` : ''}
-      <tr><td colspan="3">Potongan/Cicilan :${s.Catatan && !+s.Bonus && +s.Potongan ? ' (' + escAbs(s.Catatan) + ')' : ''}</td><td class="n">${+s.Potongan ? '- ' : ''}${rpAbs(s.Potongan)}</td></tr>
+      ${bagianKasbonSlipAbs(s, c)}
       <tr class="total"><td colspan="3">Total Diterima :</td><td class="n">${rpAbs(s.Total_Dibayar)}</td></tr></tbody></table>
       ${rinci ? `<p class="sub">Rincian kehadiran</p><table><thead><tr><th style="width:28px">No</th><th>Tanggal</th><th>Proyek</th><th>Kegiatan</th><th class="n">Lembur</th></tr></thead><tbody>${rinci}</tbody></table>` : ''}
       <div class="ttd"><div>Penerima<br><br><br><br>( ${escAbs(s.Nama_Tukang)} )</div><div>Admin<br><br><br><br>( ................ )</div></div></div>`;
