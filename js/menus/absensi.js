@@ -21,7 +21,9 @@ const mulaiPeriodeAbs = s => { const d = parseAbs(s); return tambahHariAbs(s, -(
 const jumatSetelahAbs = s => { const w = parseAbs(s).getDay(); return tambahHariAbs(s, w === 5 ? 7 : (5 - w + 7) % 7); };
 const selisihAbs = (a, b) => Math.round((parseAbs(b) - parseAbs(a)) / 86400000);
 const bolehAbs = () => ['administrator', 'kepala produksi'].includes(String((document.getElementById('user-role') || {}).textContent || '').trim().toLowerCase());
-const labelProyekAbs = p => p ? (p.Nama_Project || '') + (String(p.Nama_PIC_Klien || '').trim() ? ' — ' + String(p.Nama_PIC_Klien).trim() : '') : '';
+// 1 proyek = 1 klien: proyek ditampilkan dengan NAMA KLIEN saja (bila klien kosong: nama proyek). Workshop tetap "Workshop".
+const klienAbs = p => !p ? '' : p.Project_ID === 'WORKSHOP' ? 'Workshop' : (String(p.Nama_PIC_Klien || '').trim() || p.Nama_Project || '');
+const labelProyekAbs = klienAbs;
 const KELAS_INPUT_ABS = 'w-full border p-2 rounded focus:outline-indigo-500 bg-white text-sm';
 let abs = { tukang: [], proyek: [], usaha: { Nama_Usaha: 'PT. Ecolum Pandu Aluvia', Alamat_Usaha: '' }, f: null, g: null, rk: null, baris: [], slip: null, rekapHtml: '', laporanHtml: '', pjDaftar: [], simpanFn: null };
 // pilihan khusus untuk pekerjaan di workshop (bukan proyek); kodenya sama dengan yang dipakai database
@@ -29,7 +31,7 @@ const PROYEK_WORKSHOP_ABS = { Project_ID: 'WORKSHOP', Nama_Project: 'Workshop', 
 const tukangAbs = id => abs.tukang.find(t => t.Tukang_ID === id);
 const proyekAbs = id => abs.proyek.find(p => p.Project_ID === id);
 const namaTukangAbs = id => (tukangAbs(id) || { Nama_Lengkap: '(dihapus)' }).Nama_Lengkap;
-const namaProyekAbs = id => proyekAbs(id) ? proyekAbs(id).Nama_Project : '(dihapus)';
+const namaProyekAbs = id => proyekAbs(id) ? klienAbs(proyekAbs(id)) : '(dihapus)';
 
 // ---------- kerangka & data dasar ----------
 const pesanSiapAbs = html => { document.getElementById('main-content').innerHTML = `<div class="bg-yellow-50 border border-yellow-300 text-yellow-800 p-4 rounded">${html}</div>`; return false; };
@@ -44,7 +46,7 @@ async function siapAbs() {
         baca(k.from('Pengaturan_Absensi').select('*').eq('id', 1).maybeSingle())]);
     hideLoading();
     if (t.error || p.error || u.error) return pesanSiapAbs('<b>Tabel absensi belum siap.</b> Jalankan file <code>supabase-absensi.sql</code> di Supabase &gt; SQL Editor, lalu muat ulang halaman.<div class="text-xs mt-2">' + escAbs(sbPesan(t.error || p.error || u.error)) + '</div>');
-    abs.tukang = t.data || []; abs.proyek = [PROYEK_WORKSHOP_ABS].concat(p.data || []); if (u.data) abs.usaha = u.data;
+    abs.tukang = t.data || []; abs.proyek = [PROYEK_WORKSHOP_ABS].concat((p.data || []).slice().sort((a, b) => klienAbs(a).localeCompare(klienAbs(b), 'id'))); if (u.data) abs.usaha = u.data;
     injectModalAbs();
     return true;
 }
@@ -380,9 +382,9 @@ function bagianKasbonSlipAbs(s, c) {
 }
 function slipHtmlAbs(s, c) {
     const per = c.per, by = {};
-    const itm = (t, pn) => { const kk = t + '|' + pn; return by[kk] = by[kk] || { t, p: pn, k: '', l: 0, kl: '' }; };
-    c.abs.filter(a => a.Tukang_ID === s.Tukang_ID).forEach(a => { itm(a.Tanggal, namaProyekAbs(a.Project_ID)).k = a.Kegiatan || ''; });
-    c.lem.filter(l => l.Tukang_ID === s.Tukang_ID).forEach(l => { const x = itm(l.Tanggal, namaProyekAbs(l.Project_ID)); x.l += +l.Jam; x.kl = l.Kegiatan || ''; });
+    const itm = (t, pid) => { const kk = t + '|' + pid; return by[kk] = by[kk] || { t, p: namaProyekAbs(pid), k: '', l: 0, kl: '' }; };
+    c.abs.filter(a => a.Tukang_ID === s.Tukang_ID).forEach(a => { itm(a.Tanggal, a.Project_ID).k = a.Kegiatan || ''; });
+    c.lem.filter(l => l.Tukang_ID === s.Tukang_ID).forEach(l => { const x = itm(l.Tanggal, l.Project_ID); x.l += +l.Jam; x.kl = l.Kegiatan || ''; });
     const rinci = Object.keys(by).sort().map((kk, i) => { const x = by[kk]; return `<tr><td>${i + 1}</td><td>${tglPanjangAbs(x.t)}</td><td>${escAbs(x.p)}</td><td>${escAbs(x.k)}${x.kl ? `<br><i>Lembur: ${escAbs(x.kl)}</i>` : ''}</td><td class="n">${x.l ? jamAbs(x.l) + ' jam' : '-'}</td></tr>`; }).join('');
     return `<div class="slip">${kopAbs('SLIP GAJI', 'Periode ' + tglLengkapAbs(per.Tanggal_Mulai) + ' – ' + tglLengkapAbs(per.Tanggal_Selesai), true)}
       <div class="meta"><div>Nama: <b>${escAbs(s.Nama_Tukang)}</b></div><div>Tanggal bayar: <b>${tglLengkapAbs(per.Tanggal_Bayar)}</b></div><div>Jabatan: ${escAbs(s.Jabatan || '-')}</div><div>Jumlah hari kerja: ${s.Jumlah_Hari} hari</div>${bankSlipAbs(s.Tukang_ID)}</div>
