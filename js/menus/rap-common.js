@@ -25,8 +25,19 @@ async function renderMenuRAP(jenisMenu) {
     showLoading("Memuat Daftar Project...");
     // Nilai RAP per project untuk daftar: RAP Awal/Belanja = total RAP Awal + premi; RAP Final = total RAP Final + premi (sama dengan kolom di Daftar Project).
     const pakaiFinal = jenisMenu === 'RAP_Final';
-    const [res, resNilai] = await Promise.all([apiGet('getSheetData', '&sheetName=Data_Project'), pakaiFinal ? apiGet('getDashboardData') : apiGet('getSheetData', '&sheetName=Data_RAP_Awal')]);
+    const pakaiProgres = jenisMenu === 'RAP_Belanja' && typeof sbProgresBelanja === 'function' && typeof progresBelanjaRap === 'function';   // RAP Belanja: tambah persentase belanja yang sudah dibeli
+    const [res, resNilai, resProgres] = await Promise.all([apiGet('getSheetData', '&sheetName=Data_Project'), pakaiFinal ? apiGet('getDashboardData') : apiGet('getSheetData', '&sheetName=Data_RAP_Awal'),
+        pakaiProgres ? sbProgresBelanja().then(x => x, () => null) : null]);
     hideLoading();
+    const progres = {};
+    if (resProgres && resProgres.success) Object.keys(resProgres.data).forEach(pid => { try { progres[pid] = progresBelanjaRap(resProgres.data[pid]); } catch (e) { /* project ini dilewati: tampil "-" */ } });
+    const htmlProgres = pid => {
+        if (!pakaiProgres) return '';
+        const g = progres[pid], kotak = 'w-24 sm:w-36 shrink-0';
+        if (!g || g.persen === null) return `<div class="prog-belanja ${kotak} text-center text-xs text-gray-300" title="${g ? 'Tidak ada material yang perlu dibeli' : 'Data belanja belum tersedia'}">-</div>`;
+        const rp = n => 'Rp ' + n.toLocaleString('id-ID'), selesai = g.persen === 100;
+        return `<div class="prog-belanja ${kotak}" title="Sudah dibeli ${rp(g.dibeli)} dari anggaran belanja ${rp(g.anggaran)}"><div class="flex justify-between text-[11px] leading-none mb-1"><span class="text-gray-500">Dibeli</span><span class="persen-belanja font-bold ${selesai ? 'text-green-600' : 'text-blue-600'}">${g.persen}%</span></div><div class="w-full bg-gray-200 rounded h-1.5"><div class="${selesai ? 'bg-green-500' : 'bg-blue-500'} h-1.5 rounded" style="width:${g.persen}%"></div></div></div>`;
+    };
     const nilaiRap = {};
     if(resNilai && resNilai.success) {
         if(pakaiFinal) resNilai.data.forEach(r => { nilaiRap[r.Project_ID] = parseFloat(r.Total_Final) || 0; });
@@ -40,7 +51,7 @@ async function renderMenuRAP(jenisMenu) {
         let html = `<div class="bg-white rounded p-4 mb-4 shadow border-t-4 border-indigo-600"><div class="flex flex-wrap gap-2 justify-between items-center mb-3"><h2 class="text-xl font-bold text-gray-800">Pilih Project untuk ${judul} <span class="text-sm font-normal text-gray-400">(<span id="jml-rap">${res.data.filter(p => tabStatusRap(p.Status || '') === tabRapList).length}</span> project)</span></h2><div class="relative"><i class="fas fa-search absolute left-3 top-2.5 text-gray-400"></i><input type="text" id="cari-rap" onkeyup="filterRapProject()" placeholder="Cari klien / project..." class="pl-10 border p-2 rounded w-64 text-sm focus:outline-indigo-500"></div></div>${htmlTabRapList(res.data)}<div id="grid-rap-project" class="border rounded divide-y overflow-hidden">`;
         res.data.forEach(p => {
             const st = p.Status || '';
-            html += `<div class="card-rap flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-indigo-50" onclick="bukaWorkspaceRAP('${jenisMenu}', '${p.Project_ID}')" title="Buka ${judul}" data-nama="${(p.Nama_Project||'').toLowerCase()}" data-klien="${(p.Nama_PIC_Klien||'').toLowerCase()}" data-tab="${tabStatusRap(st)}"${tabStatusRap(st) !== tabRapList ? ' style="display:none"' : ''}><i class="fas fa-user-tag text-indigo-400 w-5 text-center"></i><div class="min-w-0 flex-1"><span class="font-bold text-indigo-900">${p.Nama_PIC_Klien||'-'}</span><span class="text-gray-400 mx-2">&middot;</span><span class="text-sm text-gray-600">${p.Nama_Project||''}</span></div><span class="nilai-rap text-sm font-semibold text-gray-700 whitespace-nowrap" title="Nilai ${judul} (sudah termasuk premi)">${tampilNilai(p.Project_ID)}</span>${st ? `<span class="hidden sm:inline text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${warna[st]||'bg-gray-100 text-gray-600'}">${st}</span>` : ''}<i class="fas fa-chevron-right text-gray-300 text-xs"></i></div>`;
+            html += `<div class="card-rap flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-indigo-50" onclick="bukaWorkspaceRAP('${jenisMenu}', '${p.Project_ID}')" title="Buka ${judul}" data-nama="${(p.Nama_Project||'').toLowerCase()}" data-klien="${(p.Nama_PIC_Klien||'').toLowerCase()}" data-tab="${tabStatusRap(st)}"${tabStatusRap(st) !== tabRapList ? ' style="display:none"' : ''}><i class="fas fa-user-tag text-indigo-400 w-5 text-center"></i><div class="min-w-0 flex-1"><span class="font-bold text-indigo-900">${p.Nama_PIC_Klien||'-'}</span><span class="text-gray-400 mx-2">&middot;</span><span class="text-sm text-gray-600">${p.Nama_Project||''}</span></div>${htmlProgres(p.Project_ID)}<span class="nilai-rap text-sm font-semibold text-gray-700 whitespace-nowrap" title="Nilai ${judul} (sudah termasuk premi)">${tampilNilai(p.Project_ID)}</span>${st ? `<span class="hidden sm:inline text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${warna[st]||'bg-gray-100 text-gray-600'}">${st}</span>` : ''}<i class="fas fa-chevron-right text-gray-300 text-xs"></i></div>`;
         });
         document.getElementById('main-content').innerHTML = html + `</div><div id="rap-kosong" class="hidden p-4 text-center text-gray-400 italic text-sm">Tidak ada project yang cocok.</div></div>`;
         filterRapProject();   // tab aktif kosong: tampilkan pesan kosong
