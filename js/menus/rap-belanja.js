@@ -76,50 +76,67 @@ function pilihFilterBelanja(k) { rbFilter = k; renderWSBelanja(); }
 function ubahFilterBelanja() { rbFilter = document.getElementById('rb-filter').value; renderWSBelanja(); }
 
 // Menghitung baris RAP Belanja (utama + Material Tambahan) dari activeWorkspaceData. Dipakai layar ini dan menu Backup Data.
-function hitungBelanjaRap() {
+function hitungBelanjaRap(ws, petaSup) {
+    ws = ws || activeWorkspaceData;   // tanpa argumen: workspace project yang sedang dibuka
     const bulat = n => Math.round(n * 100) / 100;
-    const peta = petaSupplierRap();
+    const peta = petaSup || petaSupplierRap();
     const semua = [];
 
-    activeWorkspaceData.rapAwal.filter(r => r.Kategori === 'Material').forEach(r => {
-        let sp = activeWorkspaceData.stokProject ? (activeWorkspaceData.stokProject[r.Nama_Item] || { Umum: 0, Alokasi: 0 }) : null;
-        if (!sp) { const dS = activeWorkspaceData.gudangStock.find(s => s.Nama_Item === r.Nama_Item); sp = { Umum: dS ? (parseFloat(dS.Total_Stok) || 0) : 0, Alokasi: 0 }; } // cadangan bila Apps Script belum diperbarui
+    ws.rapAwal.filter(r => r.Kategori === 'Material').forEach(r => {
+        let sp = ws.stokProject ? (ws.stokProject[r.Nama_Item] || { Umum: 0, Alokasi: 0 }) : null;
+        if (!sp) { const dS = ws.gudangStock.find(s => s.Nama_Item === r.Nama_Item); sp = { Umum: dS ? (parseFloat(dS.Total_Stok) || 0) : 0, Alokasi: 0 }; } // cadangan bila Apps Script belum diperbarui
         const stok = Math.max(0, bulat(sp.Alokasi + sp.Umum));
-        const bersama = sp.Umum > 0 ? ((activeWorkspaceData.pemakaiBersama || {})[r.Nama_Item] || []) : [];
+        const bersama = sp.Umum > 0 ? ((ws.pemakaiBersama || {})[r.Nama_Item] || []) : [];
         const butuh = parseFloat(r.Qty) || 0;
         const beli = Math.max(0, bulat(butuh - stok));
         const harga = parseFloat(r.Harga_Satuan) || 0;
         const sup = supplierItemRap(peta, r.Nama_Item);
         const status = beli <= 0 ? 'cukup' : (stok <= 0 ? 'kosong' : 'kurang');
-        const dibeli = (activeWorkspaceData.belanjaMaterial || {})[r.Nama_Item] || 0;
-        const dipakai = (activeWorkspaceData.stokMaterialFinal || []).filter(m => (m.Nama_Material || m.Nama_Item) === r.Nama_Item).reduce((t, m) => t + (parseFloat(m.Qty_Keluar) || 0), 0);
-        const sb = activeWorkspaceData.belanjaMaterial ? statusBelanjaRap(butuh, stok, dibeli, dipakai) : { kode: 'tidak', perlu: 0, dibeli: 0 };
-        const ada = activeWorkspaceData.statusDibeli, manual = !!(ada && ada[r.Nama_Item]), otomatis = sb.kode === 'sudah' && !manual;
+        const dibeli = (ws.belanjaMaterial || {})[r.Nama_Item] || 0;
+        const dipakai = (ws.stokMaterialFinal || []).filter(m => (m.Nama_Material || m.Nama_Item) === r.Nama_Item).reduce((t, m) => t + (parseFloat(m.Qty_Keluar) || 0), 0);
+        const sb = ws.belanjaMaterial ? statusBelanjaRap(butuh, stok, dibeli, dipakai) : { kode: 'tidak', perlu: 0, dibeli: 0 };
+        const ada = ws.statusDibeli, manual = !!(ada && ada[r.Nama_Item]), otomatis = sb.kode === 'sudah' && !manual;
         const dibeliOk = manual || sb.kode === 'sudah';   // opsi A: sudah diinput ke stok berarti pasti sudah dibeli
         semua.push({ sup, status, sb, manual, otomatis, dibeli: dibeliOk, infoDibeli: manual ? ada[r.Nama_Item] : null, nama: r.Nama_Item, sat: r.Satuan, stok, umum: bulat(Math.max(0, sp.Umum)), alok: bulat(Math.max(0, sp.Alokasi)), bersama, butuh, beli, harga, total: bulat(beli * harga) });
     });
 
     // Material Tambahan (dari RAP Awal bagian bawah): stok yang tersedia = stok - kebutuhan RAP Awal material yang sama; Awal dapat pembelian lebih dulu.
     const tamb = [];
-    (activeWorkspaceData.rapTambahan || []).forEach(r => {
-        let sp = activeWorkspaceData.stokProject ? (activeWorkspaceData.stokProject[r.Nama_Item] || { Umum: 0, Alokasi: 0 }) : null;
-        if (!sp) { const dS = activeWorkspaceData.gudangStock.find(x => x.Nama_Item === r.Nama_Item); sp = { Umum: dS ? (parseFloat(dS.Total_Stok) || 0) : 0, Alokasi: 0 }; }
+    (ws.rapTambahan || []).forEach(r => {
+        let sp = ws.stokProject ? (ws.stokProject[r.Nama_Item] || { Umum: 0, Alokasi: 0 }) : null;
+        if (!sp) { const dS = ws.gudangStock.find(x => x.Nama_Item === r.Nama_Item); sp = { Umum: dS ? (parseFloat(dS.Total_Stok) || 0) : 0, Alokasi: 0 }; }
         const stokAll = Math.max(0, bulat(sp.Alokasi + sp.Umum));
-        const butuhAwal = activeWorkspaceData.rapAwal.filter(a => a.Kategori === 'Material' && a.Nama_Item === r.Nama_Item).reduce((t, a) => t + (parseFloat(a.Qty) || 0), 0);
+        const butuhAwal = ws.rapAwal.filter(a => a.Kategori === 'Material' && a.Nama_Item === r.Nama_Item).reduce((t, a) => t + (parseFloat(a.Qty) || 0), 0);
         const butuh = parseFloat(r.Qty) || 0, stok = Math.max(0, bulat(stokAll - butuhAwal)), beli = Math.max(0, bulat(butuh - stok)), harga = parseFloat(r.Harga_Satuan) || 0;
-        const dibeliAll = (activeWorkspaceData.belanjaMaterial || {})[r.Nama_Item] || 0;
-        const dipakai = (activeWorkspaceData.stokMaterialFinal || []).filter(m => (m.Nama_Material || m.Nama_Item) === r.Nama_Item).reduce((t, m) => t + (parseFloat(m.Qty_Keluar) || 0), 0);
+        const dibeliAll = (ws.belanjaMaterial || {})[r.Nama_Item] || 0;
+        const dipakai = (ws.stokMaterialFinal || []).filter(m => (m.Nama_Material || m.Nama_Item) === r.Nama_Item).reduce((t, m) => t + (parseFloat(m.Qty_Keluar) || 0), 0);
         let sb = { kode: 'tidak', perlu: 0, dibeli: 0 };
-        if (activeWorkspaceData.belanjaMaterial) {
+        if (ws.belanjaMaterial) {
             const perluAwal = statusBelanjaRap(butuhAwal, stokAll, dibeliAll, dipakai).perlu, perluT = Math.max(0, bulat(statusBelanjaRap(butuhAwal + butuh, stokAll, dibeliAll, dipakai).perlu - perluAwal)), dibeliT = Math.max(0, bulat(dibeliAll - perluAwal));
             sb = dibeliT <= 0 ? { kode: perluT > 0 ? 'belum' : 'tidak', perlu: perluT, dibeli: dibeliT } : { kode: dibeliT >= perluT ? 'sudah' : 'sebagian', perlu: perluT, dibeli: dibeliT };
         }
-        const kunci = '[Tambahan] ' + r.Nama_Item, ada = activeWorkspaceData.statusDibeli, manual = !!(ada && ada[kunci]), otomatis = sb.kode === 'sudah' && !manual;
+        const kunci = '[Tambahan] ' + r.Nama_Item, ada = ws.statusDibeli, manual = !!(ada && ada[kunci]), otomatis = sb.kode === 'sudah' && !manual;
         tamb.push({ sup: supplierItemRap(peta, r.Nama_Item), status: beli <= 0 ? 'cukup' : (stok <= 0 ? 'kosong' : 'kurang'), sb, manual, otomatis, dibeli: manual || sb.kode === 'sudah', infoDibeli: manual ? ada[kunci] : null, kunci, nama: r.Nama_Item, sat: r.Satuan, stok, umum: bulat(Math.max(0, sp.Umum)), alok: bulat(Math.max(0, sp.Alokasi)), bersama: [], butuh, beli, harga, total: bulat(beli * harga) });
     });
     const gabung = semua.concat(tamb);
-    const pri = activeWorkspaceData.prioritas; gabung.forEach(b => { b.urgent = !!(pri && pri[b.kunci || b.nama]); });
+    const pri = ws.prioritas; gabung.forEach(b => { b.urgent = !!(pri && pri[b.kunci || b.nama]); });
     return { semua, tamb, gabung };
+}
+
+// Progres belanja satu project dalam Rupiah: yang sudah dibeli dibanding anggaran belanja (kebutuhan dikurangi stok sebelum dibeli, dikali harga RAP Awal).
+// Dihitung dari "perlu" (bukan QTY sekarang) supaya anggaran tidak mengecil setelah barang masuk ke stok. persen = null bila tidak ada yang perlu dibeli.
+// Dibeli = dicentang Dibeli / sudah diinput; belanja yang baru sebagian diinput dihitung sebesar qty yang sudah masuk.
+function progresBelanjaRap(ws) {
+    const { gabung } = hitungBelanjaRap(ws, {});
+    let anggaran = 0, dibeli = 0;
+    gabung.forEach(b => {
+        const nilai = ws.belanjaMaterial ? b.sb.perlu * b.harga : b.total;
+        if (!(nilai > 0)) return;
+        anggaran += nilai;
+        if (b.dibeli) dibeli += nilai; else if (b.sb.kode === 'sebagian') dibeli += Math.min(b.sb.dibeli, b.sb.perlu) * b.harga;
+    });
+    anggaran = Math.round(anggaran); dibeli = Math.min(anggaran, Math.round(dibeli));
+    return { anggaran, dibeli, persen: anggaran > 0 ? (dibeli >= anggaran ? 100 : Math.min(99, Math.round(dibeli / anggaran * 100))) : null };
 }
 
 function renderWSBelanja() {
