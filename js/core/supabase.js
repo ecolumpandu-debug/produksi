@@ -161,6 +161,33 @@ async function sbWorkspace(pId) {
         stokProject: stokProject, pemakaiBersama: pemakaiBersama, statusDibeli: statusDibeli, rapTambahan: rapTambahan, prioritas: prioritas, picList: picList, vendorList: vendorList
     } };
 }
+// Data ringkas untuk persentase belanja di daftar RAP Belanja: satu kali baca tabel, lalu dibentuk "workspace" mini per project
+// (hanya bagian yang dipakai hitungBelanjaRap). Hasil: { Project_ID: workspace }.
+async function sbProgresBelanja() {
+    const [tabel, gud, dibeliRes, tambRes] = await Promise.all([sbBacaBanyak(['Data_Project', 'Data_RAP_Awal']), apiGudang(),
+        Promise.resolve(sbKlien().from('Status_Belanja').select('*')).then(x => x, () => ({ error: true })),
+        sbBacaSheet('Data_RAP_Tambahan').then(x => x, () => ({ success: false }))]);
+    if (!tabel.success) return tabel; if (!gud.success) return gud;
+    const [projects, rapAwal] = tabel.data, stokUrut = gud.data.logs.slice().reverse(), kolam = gud.data.kolam || [];
+    const umum = {}, alok = {}; kolam.forEach(k => { if (k.Kolam === 'Umum') umum[k.Nama_Item] = k.Stok; else (alok[k.Project_ID] = alok[k.Project_ID] || {})[k.Nama_Item] = k.Stok; });
+    const beli = {}, pakai = {};
+    stokUrut.forEach(r => {
+        const pid = r.Project_ID, n = r.Nama_Material || r.Nama_Item;
+        if (belanjaProject(r)) { const o = beli[pid] || (beli[pid] = {}); o[n] = Math.round(((o[n] || 0) + (parseFloat(r.Qty_Masuk) || 0)) * 100) / 100; }
+        if (pemakaianProject(r)) (pakai[pid] = pakai[pid] || []).push(r);
+    });
+    const dibeliPer = dibeliRes && !dibeliRes.error ? (dibeliRes.data || []).reduce((o, x) => { (o[x.Project_ID] = o[x.Project_ID] || {})[x.Nama_Item] = { Tanggal: x.Tanggal, Oleh: x.Oleh }; return o; }, {}) : null;
+    const tamb = tambRes && tambRes.success ? tambRes.data : null;
+    const hasil = {};
+    projects.forEach(p => {
+        const pid = p.Project_ID, rap = rapAwal.filter(r => r.Project_ID === pid), stokProject = {};
+        Object.keys(umum).forEach(n => { (stokProject[n] = stokProject[n] || { Umum: 0, Alokasi: 0 }).Umum = umum[n]; });
+        Object.keys(alok[pid] || {}).forEach(n => { (stokProject[n] = stokProject[n] || { Umum: 0, Alokasi: 0 }).Alokasi = alok[pid][n]; });
+        hasil[pid] = { projectInfo: p, rapAwal: rap, rapTambahan: tamb ? tamb.filter(r => r.Project_ID === pid) : null, stokProject, gudangStock: [], belanjaMaterial: beli[pid] || {},
+            stokMaterialFinal: pakai[pid] || [], statusDibeli: dibeliPer ? (dibeliPer[pid] || {}) : null, prioritas: {}, pemakaiBersama: {} };
+    });
+    return { success: true, data: hasil };
+}
 // Centang/lepas "Dibeli" di RAP Belanja (Purchasing). Satu baris per project + material; melepas centang = menghapus barisnya.
 async function sbCentangDibeli(pId, nama, nilai) {
     try {
