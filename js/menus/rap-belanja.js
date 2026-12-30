@@ -3,7 +3,7 @@
 // Hanya membaca data dari getWorkspaceData. Memakai rap-common.js.
 // Kolom: Material, Supplier, Stok, Kebutuhan, QTY (yang harus dibeli), Satuan, Harga, Total, Keterangan.
 // Stok = alokasi project ini + stok umum (alokasi project lain tidak ikut). Stok umum yang juga dibutuhkan
-// project lain diberi catatan "dipakai bersama" (tidak dikunci).
+// project lain: stok umum dibagi FIFO (project ber-ID lebih awal mengklaim lebih dulu; sisanya untuk project berikutnya).
 // Dikelompokkan per supplier (A-Z) dengan subtotal; di bawah ada total belanja dan kotak approval.
 // Filter status stok: Semua / Harus dibeli (kosong + kurang) / Stok kosong / Stok cukup. Di tiap supplier,
 // urutan: stok kosong, stok kurang, lalu stok cukup. Subtotal dan total belanja mengikuti isi yang tampil.
@@ -65,7 +65,7 @@ function badgeBelanjaRap(b) {
     return '<span class="text-gray-400">-</span>';
 }
 function barisBelanjaRap(b, sup, rp) {
-    return `<tr class="border-b${urgentAktifRap(b) ? ' bg-red-50 baris-urgent' : (b.dibeli && (b.sb.kode === 'belum' || b.sb.kode === 'sebagian') ? ' bg-amber-50 baris-tunggu' : '')}"><td class="p-2 border">${escRap(b.nama)}</td><td class="p-2 border text-xs">${escRap(sup === SUPPLIER_KOSONG_RAP ? '-' : sup)}</td><td class="p-2 border text-center bg-blue-50"><span class="stok-total">${b.stok}</span><div class="text-xs text-gray-500">Umum ${b.umum} &middot; Alokasi ${b.alok}</div></td><td class="p-2 border text-center">${b.butuh}</td><td class="p-2 border text-center font-bold text-red-700 ${b.beli > 0 ? 'bg-red-50' : ''}">${b.beli}</td><td class="p-2 border text-center">${escRap(b.sat)}</td><td class="p-2 border text-right">${rp(b.harga)}</td><td class="p-2 border text-right font-bold">${rp(b.total)}</td><td class="p-2 border text-center kolom-prioritas">${prioritasRap(b)}</td><td class="p-2 border text-center kolom-dibeli">${cekDibeliRap(b)}</td><td class="p-2 border text-xs text-center status-belanja">${badgeBelanjaRap(b)}</td><td class="p-2 border text-xs"><span class="ket-beli">${b.beli > 0 ? 'Beli ' + b.beli + ' ' + escRap(b.sat) : '<span class="text-green-700">Stok cukup</span>'}</span>${b.status === 'kosong' ? '<div class="ket-status text-red-700 font-semibold">Stok kosong</div>' : (b.status === 'kurang' ? '<div class="ket-status text-orange-700 font-semibold">Stok kurang</div>' : '')}${b.bersama.length ? `<div class="text-amber-700 mt-1"><i class="fas fa-share-alt mr-1"></i>Stok umum dipakai bersama: ${escRap(b.bersama.join(', '))}</div>` : ''}</td></tr>`;
+    return `<tr class="border-b${urgentAktifRap(b) ? ' bg-red-50 baris-urgent' : (b.dibeli && (b.sb.kode === 'belum' || b.sb.kode === 'sebagian') ? ' bg-amber-50 baris-tunggu' : '')}"><td class="p-2 border">${escRap(b.nama)}</td><td class="p-2 border text-xs">${escRap(sup === SUPPLIER_KOSONG_RAP ? '-' : sup)}</td><td class="p-2 border text-center bg-blue-50"><span class="stok-total">${b.stok}</span><div class="text-xs text-gray-500">Umum ${b.umum}${b.umumTotal > b.umum ? `<span class="stok-dari text-gray-400"> (dari ${b.umumTotal})</span>` : ''} &middot; Alokasi ${b.alok}</div></td><td class="p-2 border text-center">${b.butuh}</td><td class="p-2 border text-center font-bold text-red-700 ${b.beli > 0 ? 'bg-red-50' : ''}">${b.beli}</td><td class="p-2 border text-center">${escRap(b.sat)}</td><td class="p-2 border text-right">${rp(b.harga)}</td><td class="p-2 border text-right font-bold">${rp(b.total)}</td><td class="p-2 border text-center kolom-prioritas">${prioritasRap(b)}</td><td class="p-2 border text-center kolom-dibeli">${cekDibeliRap(b)}</td><td class="p-2 border text-xs text-center status-belanja">${badgeBelanjaRap(b)}</td><td class="p-2 border text-xs"><span class="ket-beli">${b.beli > 0 ? 'Beli ' + b.beli + ' ' + escRap(b.sat) : '<span class="text-green-700">Stok cukup</span>'}</span>${b.status === 'kosong' ? '<div class="ket-status text-red-700 font-semibold">Stok kosong</div>' : (b.status === 'kurang' ? '<div class="ket-status text-orange-700 font-semibold">Stok kurang</div>' : '')}${b.bersama.length ? `<div class="text-amber-700 mt-1"><i class="fas fa-share-alt mr-1"></i>${b.fifo ? 'Stok umum lebih dulu diklaim project sebelumnya' : 'Stok umum dipakai bersama'}: ${escRap(b.bersama.join(', '))}</div>` : ''}</td></tr>`;
 }
 // Cari material (nama atau supplier); tampilan dibuat ulang, fokus + posisi kursor dipertahankan.
 function ubahCariBelanja() {
@@ -80,13 +80,20 @@ function hitungBelanjaRap(ws, petaSup) {
     ws = ws || activeWorkspaceData;   // tanpa argumen: workspace project yang sedang dibuka
     const bulat = n => Math.round(n * 100) / 100;
     const peta = petaSup || petaSupplierRap();
+    // FIFO stok umum: ws.stokFifo[nama] = stok umum yang masih tersedia bagi project ini setelah diklaim project yang masuk lebih dulu
+    const fifo = ws.stokFifo || null;
+    const spDari = nama => {
+        let sp = ws.stokProject ? (ws.stokProject[nama] || { Umum: 0, Alokasi: 0 }) : null;
+        if (sp && fifo && fifo[nama]) sp = { Umum: fifo[nama].Umum, Alokasi: sp.Alokasi, umumTotal: fifo[nama].total, klaim: fifo[nama].klaim };
+        return sp;
+    };
     const semua = [];
 
     ws.rapAwal.filter(r => r.Kategori === 'Material').forEach(r => {
-        let sp = ws.stokProject ? (ws.stokProject[r.Nama_Item] || { Umum: 0, Alokasi: 0 }) : null;
+        let sp = spDari(r.Nama_Item);
         if (!sp) { const dS = ws.gudangStock.find(s => s.Nama_Item === r.Nama_Item); sp = { Umum: dS ? (parseFloat(dS.Total_Stok) || 0) : 0, Alokasi: 0 }; } // cadangan bila Apps Script belum diperbarui
         const stok = Math.max(0, bulat(sp.Alokasi + sp.Umum));
-        const bersama = sp.Umum > 0 ? ((ws.pemakaiBersama || {})[r.Nama_Item] || []) : [];
+        const bersama = fifo ? (sp.klaim || []).map(k => k.nama + ' ' + k.qty) : (sp.Umum > 0 ? ((ws.pemakaiBersama || {})[r.Nama_Item] || []) : []);
         const butuh = parseFloat(r.Qty) || 0;
         const beli = Math.max(0, bulat(butuh - stok));
         const harga = parseFloat(r.Harga_Satuan) || 0;
@@ -97,13 +104,13 @@ function hitungBelanjaRap(ws, petaSup) {
         const sb = ws.belanjaMaterial ? statusBelanjaRap(butuh, stok, dibeli, dipakai) : { kode: 'tidak', perlu: 0, dibeli: 0 };
         const ada = ws.statusDibeli, manual = !!(ada && ada[r.Nama_Item]), otomatis = sb.kode === 'sudah' && !manual;
         const dibeliOk = manual || sb.kode === 'sudah';   // opsi A: sudah diinput ke stok berarti pasti sudah dibeli
-        semua.push({ sup, status, sb, manual, otomatis, dibeli: dibeliOk, infoDibeli: manual ? ada[r.Nama_Item] : null, nama: r.Nama_Item, sat: r.Satuan, stok, umum: bulat(Math.max(0, sp.Umum)), alok: bulat(Math.max(0, sp.Alokasi)), bersama, butuh, beli, harga, total: bulat(beli * harga) });
+        semua.push({ sup, status, sb, manual, otomatis, dibeli: dibeliOk, infoDibeli: manual ? ada[r.Nama_Item] : null, nama: r.Nama_Item, sat: r.Satuan, stok, umum: bulat(Math.max(0, sp.Umum)), umumTotal: bulat(Math.max(0, sp.umumTotal != null ? sp.umumTotal : sp.Umum)), fifo: !!fifo, alok: bulat(Math.max(0, sp.Alokasi)), bersama, butuh, beli, harga, total: bulat(beli * harga) });
     });
 
     // Material Tambahan (dari RAP Awal bagian bawah): stok yang tersedia = stok - kebutuhan RAP Awal material yang sama; Awal dapat pembelian lebih dulu.
     const tamb = [];
     (ws.rapTambahan || []).forEach(r => {
-        let sp = ws.stokProject ? (ws.stokProject[r.Nama_Item] || { Umum: 0, Alokasi: 0 }) : null;
+        let sp = spDari(r.Nama_Item);
         if (!sp) { const dS = ws.gudangStock.find(x => x.Nama_Item === r.Nama_Item); sp = { Umum: dS ? (parseFloat(dS.Total_Stok) || 0) : 0, Alokasi: 0 }; }
         const stokAll = Math.max(0, bulat(sp.Alokasi + sp.Umum));
         const butuhAwal = ws.rapAwal.filter(a => a.Kategori === 'Material' && a.Nama_Item === r.Nama_Item).reduce((t, a) => t + (parseFloat(a.Qty) || 0), 0);
@@ -116,7 +123,7 @@ function hitungBelanjaRap(ws, petaSup) {
             sb = dibeliT <= 0 ? { kode: perluT > 0 ? 'belum' : 'tidak', perlu: perluT, dibeli: dibeliT } : { kode: dibeliT >= perluT ? 'sudah' : 'sebagian', perlu: perluT, dibeli: dibeliT };
         }
         const kunci = '[Tambahan] ' + r.Nama_Item, ada = ws.statusDibeli, manual = !!(ada && ada[kunci]), otomatis = sb.kode === 'sudah' && !manual;
-        tamb.push({ sup: supplierItemRap(peta, r.Nama_Item), status: beli <= 0 ? 'cukup' : (stok <= 0 ? 'kosong' : 'kurang'), sb, manual, otomatis, dibeli: manual || sb.kode === 'sudah', infoDibeli: manual ? ada[kunci] : null, kunci, nama: r.Nama_Item, sat: r.Satuan, stok, umum: bulat(Math.max(0, sp.Umum)), alok: bulat(Math.max(0, sp.Alokasi)), bersama: [], butuh, beli, harga, total: bulat(beli * harga) });
+        tamb.push({ sup: supplierItemRap(peta, r.Nama_Item), status: beli <= 0 ? 'cukup' : (stok <= 0 ? 'kosong' : 'kurang'), sb, manual, otomatis, dibeli: manual || sb.kode === 'sudah', infoDibeli: manual ? ada[kunci] : null, kunci, nama: r.Nama_Item, sat: r.Satuan, stok, umum: bulat(Math.max(0, sp.Umum)), umumTotal: bulat(Math.max(0, sp.umumTotal != null ? sp.umumTotal : sp.Umum)), fifo: !!fifo, alok: bulat(Math.max(0, sp.Alokasi)), bersama: fifo ? (sp.klaim || []).map(k => k.nama + ' ' + k.qty) : [], butuh, beli, harga, total: bulat(beli * harga) });
     });
     const gabung = semua.concat(tamb);
     const pri = ws.prioritas; gabung.forEach(b => { b.urgent = !!(pri && pri[b.kunci || b.nama]); });
@@ -179,7 +186,7 @@ function renderWSBelanja() {
     }
     if (rbFilter !== 'semua' || kw) html += `<p class="text-sm text-gray-600 mb-2">${rbFilter !== 'semua' ? 'Filter: <strong>' + FILTER_BELANJA[rbFilter] + '</strong>. ' : ''}${kw ? 'Pencarian: <strong>' + escRap(rbCari.trim()) + '</strong>. ' : ''}Subtotal dan total hanya untuk material yang tampil.</p>`;
     html += `<table class="w-full text-sm border-collapse mb-2"><thead><tr class="bg-gray-100 text-left"><th class="p-2 border">Material</th><th class="p-2 border">Supplier</th><th class="p-2 border text-center">Stok</th><th class="p-2 border text-center">Kebutuhan</th><th class="p-2 border text-center bg-red-600 text-white font-bold">QTY</th><th class="p-2 border text-center">Satuan</th><th class="p-2 border text-right">Harga</th><th class="p-2 border text-right">Total</th><th class="p-2 border text-center">Status Belanja</th><th class="p-2 border text-center">Dibeli?</th><th class="p-2 border text-center">Status Barang</th><th class="p-2 border">Keterangan</th></tr></thead><tbody>${body}</tbody></table>`;
-    html += `<p class="text-xs text-gray-500 mb-4">Stok = alokasi project ini + stok umum. QTY = jumlah yang harus dibeli (Kebutuhan dikurangi Stok). Total = QTY x Harga satuan RAP Awal, belum termasuk premi. Stok umum bisa dipakai bersama project lain yang berjalan (tidak dikunci).</p>`;
+    html += `<p class="text-xs text-gray-500 mb-4">Stok = alokasi project ini + stok umum. QTY = jumlah yang harus dibeli (Kebutuhan dikurangi Stok). Total = QTY x Harga satuan RAP Awal, belum termasuk premi. Stok umum dibagi FIFO: project yang masuk lebih dulu (ID lebih awal) mengklaim stok umum lebih dulu, project berikutnya hanya mendapat sisanya.</p>`;
     // bagian Material Tambahan (read-only; diinput di RAP Awal)
     let growTamb = 0, bodyT = '';
     const grupT = {}; tamb.filter(cocok).filter(cocokKw).forEach(b => { (grupT[b.sup] = grupT[b.sup] || []).push(b); });
