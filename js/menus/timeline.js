@@ -69,7 +69,24 @@ let filterPicTl = '', halamanTl = 1;   // filterPicTl: '' = semua, '__none' = ta
 let tabTl = 'running';
 const projectDiTimelineTl = () => currentProjectData.filter(p => p.Status !== 'Draft' && p.Status !== 'Batal');
 const tabProjectTl = p => p.Status === 'Selesai' ? 'selesai' : 'running';
-const projectAktifTl = () => projectDiTimelineTl().filter(p => tabProjectTl(p) === tabTl);
+// Urutan FIFO menurut jadwal: project yang jadwalnya mulai paling dulu di atas; yang belum punya jadwal paling bawah (lalu urut Project_ID).
+// Kunci: tanggal mulai tahap paling awal, lalu tanggal selesai tahap paling akhir, lalu Project_ID.
+function urutJadwalTl(daftar) {
+    const rentang = {};
+    rawTimelineData.forEach(t => {
+        if (!t.Tanggal_Mulai) return;
+        const m = String(t.Tanggal_Mulai).split('T')[0], a = String(t.Tanggal_Selesai || t.Tanggal_Mulai).split('T')[0], r = rentang[t.Project_ID];
+        if (!r) rentang[t.Project_ID] = { mulai: m, akhir: a }; else { if (m < r.mulai) r.mulai = m; if (a > r.akhir) r.akhir = a; }
+    });
+    const id = (a, b) => String(a.Project_ID).localeCompare(String(b.Project_ID), 'en', { numeric: true });
+    return daftar.slice().sort((a, b) => {
+        const ra = rentang[a.Project_ID], rb = rentang[b.Project_ID];
+        if (ra && rb) return (ra.mulai < rb.mulai ? -1 : ra.mulai > rb.mulai ? 1 : 0) || (ra.akhir < rb.akhir ? -1 : ra.akhir > rb.akhir ? 1 : 0) || id(a, b);
+        if (ra || rb) return ra ? -1 : 1;
+        return id(a, b);
+    });
+}
+const projectAktifTl = () => urutJadwalTl(projectDiTimelineTl().filter(p => tabProjectTl(p) === tabTl));
 function renderTabTl() {
     const el = document.getElementById('tab-timeline'); if (!el) return;
     const semua = projectDiTimelineTl(), n = t => semua.filter(p => tabProjectTl(p) === t).length;
