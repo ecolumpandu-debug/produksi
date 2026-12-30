@@ -129,6 +129,37 @@ async function sbDashboard() {
     return { success: true, data: projects };
 }
 
+// Stok Umum dibagi FIFO antar project: project dengan Project_ID lebih awal mengklaim stok umum lebih dulu sesuai sisa kebutuhan RAP-nya
+// (RAP Awal + Material Tambahan, dikurangi alokasi miliknya dan yang sudah dipakai). Project berikutnya hanya kebagian sisanya.
+// Yang ikut mengklaim: project aktif (bukan Draft/Selesai/Batal). Project selesai/batal yang dibuka diperlakukan seolah antre sesudah project aktif yang ID-nya lebih awal.
+// Hasil: fungsi (pId) -> { Nama_Item: { Umum: tersedia untuk project itu, total: stok umum seluruhnya, klaim: [{ nama, qty }] } }
+function sbPetaFifo(projects, rapAwal, tambahan, kolam, logsUrut) {
+    const bulat = n => Math.round(n * 100) / 100, urut = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true });
+    const aktif = projects.filter(p => ['Draft', 'Selesai', 'Batal'].indexOf(p.Status) === -1).sort((a, b) => urut(a.Project_ID, b.Project_ID));
+    const butuh = {}, alok = {}, pakai = {}, umum = {};
+    const tambah = (peta, pid, n, v) => { const o = peta[pid] || (peta[pid] = {}); o[n] = (o[n] || 0) + v; };
+    rapAwal.forEach(r => { if (r.Kategori === 'Material') tambah(butuh, r.Project_ID, r.Nama_Item, parseFloat(r.Qty) || 0); });
+    (tambahan || []).forEach(r => tambah(butuh, r.Project_ID, r.Nama_Item, parseFloat(r.Qty) || 0));
+    kolam.forEach(k => { if (k.Kolam === 'Umum') umum[k.Nama_Item] = Math.max(0, parseFloat(k.Stok) || 0); else tambah(alok, k.Project_ID, k.Nama_Item, parseFloat(k.Stok) || 0); });
+    logsUrut.forEach(r => { if (pemakaianProject(r)) tambah(pakai, r.Project_ID, r.Nama_Material || r.Nama_Item, parseFloat(r.Qty_Keluar) || 0); });
+    const label = p => p.Nama_PIC_Klien || p.Nama_Project || p.Project_ID;
+    return function (pId) {
+        const hasil = {}, item = Object.keys(butuh[pId] || {});
+        item.forEach(n => {
+            if (!(umum[n] > 0)) return;
+            let sisa = umum[n]; const klaim = [];
+            for (const q of aktif) {
+                if (urut(q.Project_ID, pId) >= 0) break;
+                const kebutuhan = (butuh[q.Project_ID] || {})[n] || 0; if (kebutuhan <= 0) continue;
+                const ambil = Math.min(sisa, Math.max(0, kebutuhan - ((pakai[q.Project_ID] || {})[n] || 0) - ((alok[q.Project_ID] || {})[n] || 0)));
+                if (ambil > 0.00005) { sisa -= ambil; klaim.push({ nama: label(q), qty: bulat(ambil) }); }
+            }
+            hasil[n] = { Umum: bulat(Math.max(0, sisa)), total: bulat(umum[n]), klaim };
+        });
+        return hasil;
+    };
+}
+
 // Pengganti GET getWorkspaceData.
 async function sbWorkspace(pId) {
     const [tabel, gud, dibeliRes] = await Promise.all([sbBacaBanyak(['Data_Project', 'Data_RAP_Awal', 'Data_RAP_Final']), apiGudang(),
@@ -146,6 +177,7 @@ async function sbWorkspace(pId) {
     const [semuaProject, semuaRapAwal, semuaFinal] = tabel.data, logs = gud.data.logs, kolam = gud.data.kolam || [];
     const stokUrut = logs.slice().reverse();   // lama -> baru
     const gudangMap = {}; stokUrut.forEach(r => { const n = r.Nama_Material; if (n) gudangMap[n] = (gudangMap[n] || 0) + (parseFloat(r.Qty_Masuk) || 0) - (parseFloat(r.Qty_Keluar) || 0); });
+    const stokFifo = sbPetaFifo(semuaProject, semuaRapAwal, tambRes && tambRes.success ? tambRes.data : [], kolam, stokUrut)(pId);
     const stokProject = {};
     kolam.forEach(k => { const o = stokProject[k.Nama_Item] || (stokProject[k.Nama_Item] = { Umum: 0, Alokasi: 0 }); if (k.Kolam === 'Umum') o.Umum = k.Stok; else if (k.Project_ID === pId) o.Alokasi = k.Stok; });
     const aktif = {}; semuaProject.forEach(p => { if (p.Status !== 'Selesai' && p.Status !== 'Batal') aktif[p.Project_ID] = p.Nama_PIC_Klien || p.Nama_Project || p.Project_ID; });
@@ -158,7 +190,7 @@ async function sbWorkspace(pId) {
         stokMaterialFinal: stokUrut.filter(r => r.Project_ID === pId && pemakaianProject(r)),
         belanjaMaterial: stokUrut.filter(r => r.Project_ID === pId && belanjaProject(r)).reduce((o, r) => { const n = r.Nama_Material || r.Nama_Item; o[n] = Math.round(((o[n] || 0) + (parseFloat(r.Qty_Masuk) || 0)) * 100) / 100; return o; }, {}),   // qty yang sudah dibeli (Barang Masuk 'Untuk Project') per material
         gudangStock: Object.keys(gudangMap).map(n => ({ Nama_Item: n, Total_Stok: gudangMap[n] })),
-        stokProject: stokProject, pemakaiBersama: pemakaiBersama, statusDibeli: statusDibeli, rapTambahan: rapTambahan, prioritas: prioritas, picList: picList, vendorList: vendorList
+        stokProject: stokProject, stokFifo: stokFifo, pemakaiBersama: pemakaiBersama, statusDibeli: statusDibeli, rapTambahan: rapTambahan, prioritas: prioritas, picList: picList, vendorList: vendorList
     } };
 }
 // Data ringkas untuk persentase belanja di daftar RAP Belanja: satu kali baca tabel, lalu dibentuk "workspace" mini per project
@@ -178,12 +210,12 @@ async function sbProgresBelanja() {
     });
     const dibeliPer = dibeliRes && !dibeliRes.error ? (dibeliRes.data || []).reduce((o, x) => { (o[x.Project_ID] = o[x.Project_ID] || {})[x.Nama_Item] = { Tanggal: x.Tanggal, Oleh: x.Oleh }; return o; }, {}) : null;
     const tamb = tambRes && tambRes.success ? tambRes.data : null;
-    const hasil = {};
+    const fifoDari = sbPetaFifo(projects, rapAwal, tamb, kolam, stokUrut), hasil = {};
     projects.forEach(p => {
         const pid = p.Project_ID, rap = rapAwal.filter(r => r.Project_ID === pid), stokProject = {};
         Object.keys(umum).forEach(n => { (stokProject[n] = stokProject[n] || { Umum: 0, Alokasi: 0 }).Umum = umum[n]; });
         Object.keys(alok[pid] || {}).forEach(n => { (stokProject[n] = stokProject[n] || { Umum: 0, Alokasi: 0 }).Alokasi = alok[pid][n]; });
-        hasil[pid] = { projectInfo: p, rapAwal: rap, rapTambahan: tamb ? tamb.filter(r => r.Project_ID === pid) : null, stokProject, gudangStock: [], belanjaMaterial: beli[pid] || {},
+        hasil[pid] = { projectInfo: p, rapAwal: rap, rapTambahan: tamb ? tamb.filter(r => r.Project_ID === pid) : null, stokProject, stokFifo: fifoDari(pid), gudangStock: [], belanjaMaterial: beli[pid] || {},
             stokMaterialFinal: pakai[pid] || [], statusDibeli: dibeliPer ? (dibeliPer[pid] || {}) : null, prioritas: {}, pemakaiBersama: {} };
     });
     return { success: true, data: hasil };
