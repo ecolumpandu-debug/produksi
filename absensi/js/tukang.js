@@ -103,21 +103,34 @@
     box.classList.remove('hidden');
   }
 
+  // Proyek lembur: bawaannya proyek tempat tukang masuk pada tanggal itu; bisa diganti ke proyek lain (lembur saja, hari kerja tidak bertambah).
+  function proyekLemburBawaan(ops) { return ops.length ? ops[0].proyek_id : null; }
+  function namaLembur(id) { var n = namaProyek(id); if (n) return n; var a = S.r.absensi.filter(function (x) { return x.proyek_id === id; })[0]; return a ? a.proyek : ''; }
   function vLembur() {
     var tg = tanggalPilihan();
     var ops = S.r.absensi.filter(function (a) { return a.tanggal === tg; });
     var h = '<h2>Input Lembur</h2><p class="lead">Jam kerja biasa 08.00–17.00. Isi jam di luar itu.</p>' + kalender();
     if (!ops.length) return h + '<p class="alert alert-bad">Belum ada catatan masuk pada ' + fmt(tg) + '. Catat masuk dulu di menu Masuk.</p>';
-    var list = [];
-    S.proyek.forEach(function (p) { if (ops.some(function (a) { return a.proyek_id === p.id; })) list.push(p); });
-    ops.forEach(function (a) { if (!list.some(function (p) { return p.id === a.proyek_id; })) list.push({ id: a.proyek_id, nama: a.proyek }); });
-    if (!list.some(function (p) { return p.id === S.lpid; })) S.lpid = list.length ? list[0].id : null;
-    return h + '<div class="field"><span>Proyek</span></div><div class="pick" style="margin-top:0">' + list.map(function (p) { return '<button type="button" data-lp="' + p.id + '" class="' + (S.lpid === p.id ? 'on' : '') + '">' + esc(p.nama) + (S.lpid === p.id ? '<span>✓</span>' : '') + '</button>'; }).join('') + '</div>' +
+    if (!S.lpid || !namaLembur(S.lpid)) S.lpid = proyekLemburBawaan(ops);
+    var masukDi = ops.some(function (a) { return a.proyek_id === S.lpid; });
+    return h + '<label class="field"><span>Proyek</span><input id="in-proyek-l" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(namaLembur(S.lpid)) + '" placeholder="Ketik untuk mencari proyek lain"></label>' +
+      '<div id="pick-l" class="pick hidden"></div>' +
+      '<p id="info-proyek-l" class="muted small" style="margin:-8px 0 14px">' + (masukDi ? 'Proyek tempat Anda masuk hari ini. Ketuk kotak di atas untuk memilih proyek lain.' : 'Lembur saja di proyek ini, hari kerja tidak bertambah.') + '</p>' +
       '<div class="field"><span>Jumlah jam lembur</span></div>' +
       '<div class="stepper"><button type="button" id="jam-min" aria-label="Kurangi">−</button><output id="jam-out">' + fmtJam(S.jam) + ' <small>jam</small></output><button type="button" id="jam-plus" aria-label="Tambah">+</button></div>' +
       '<label class="field"><span>Kegiatan lembur</span><textarea id="in-keg-l" rows="3" maxlength="200" placeholder="Isi sesuai pekerjaan saat lembur, contoh: pasang elektrikal">' + esc(S.kegL) + '</textarea></label>' +
       '<p id="lembur-ada" class="muted small" style="margin-bottom:14px"></p>' +
       '<button id="btn-lembur" class="btn btn-primary btn-lg btn-block" type="button">Simpan Lembur</button>';
+  }
+  function renderPickL(tampil) {
+    var box = $('#pick-l'), inp = $('#in-proyek-l'); if (!box) return;
+    if (!tampil) { box.classList.add('hidden'); return; }
+    var tg = tanggalPilihan(), masuk = S.r.absensi.filter(function (a) { return a.tanggal === tg; }).map(function (a) { return a.proyek_id; });
+    var q = S.lpid && namaLembur(S.lpid) === inp.value ? '' : inp.value.trim().toLowerCase();   // belum mengetik: tampilkan semua
+    var hasil = S.proyek.filter(function (p) { return !q || p.nama.toLowerCase().indexOf(q) >= 0; });
+    hasil = hasil.filter(function (p) { return masuk.indexOf(p.id) >= 0; }).concat(hasil.filter(function (p) { return masuk.indexOf(p.id) < 0; })).slice(0, 30);   // proyek tempat masuk hari ini di atas
+    box.innerHTML = hasil.length ? hasil.map(function (p) { var on = S.lpid === p.id, m = masuk.indexOf(p.id) >= 0; return '<button type="button" data-lp="' + esc(p.id) + '" class="' + (on ? 'on' : '') + '">' + esc(p.nama) + (m ? ' <small class="muted">· masuk hari ini</small>' : '') + (on ? '<span>✓</span>' : '') + '</button>'; }).join('') : '<div class="none">Proyek tidak ditemukan</div>';
+    box.classList.remove('hidden');
   }
 
   function vRiwayat() {
@@ -149,7 +162,7 @@
   /* ---------- aksi ---------- */
   document.addEventListener('click', function (e) {
     var t = e.target.closest('button'); if (!t) return;
-    if (t.dataset.tab) { S.tab = t.dataset.tab; render(); return; }
+    if (t.dataset.tab) { if (t.dataset.tab === 'lembur' && S.tab !== 'lembur') S.lpid = null; S.tab = t.dataset.tab; render(); return; }   // buka Lembur: mulai dari proyek tempat masuk hari ini
     if (t.dataset.pid) { S.pid = t.dataset.pid; $('#in-proyek').value = namaProyek(S.pid); renderPick(false); return; }
     if (t.dataset.lp) { S.lpid = t.dataset.lp; render(); return; }
     if (t.id === 'jam-min') { S.jam = Math.max(0.5, S.jam - 0.5); $('#jam-out').firstChild.nodeValue = fmtJam(S.jam) + ' '; return; }
@@ -161,6 +174,7 @@
       rpc('tukang_absen', auth({ p_tanggal: tanggalPilihan(), p_proyek: S.pid, p_kegiatan: S.kegM.trim() })).then(muat).then(function () { S.kegM = ''; toast('Masuk tercatat ✓'); render(); }).catch(function (er) { busy(t, false); onErr(er); });
     }
     if (t.id === 'btn-lembur') {
+      if (!S.lpid) { toast('Pilih proyek dari daftar', true); $('#in-proyek-l').focus(); return; }
       if (S.kegL.trim().length < 3) { toast('Isi kegiatan lembur terlebih dahulu', true); $('#in-keg-l').focus(); return; }
       busy(t, true);
       rpc('tukang_lembur', auth({ p_tanggal: tanggalPilihan(), p_proyek: S.lpid, p_jam: S.jam, p_kegiatan: S.kegL.trim() })).then(muat).then(function () { S.kegL = ''; toast('Lembur tersimpan ✓'); render(); }).catch(function (er) { busy(t, false); onErr(er); });
@@ -175,17 +189,24 @@
     if (e.target.id !== 'in-tgl') return;
     var v = e.target.value;
     if (!v || v < minTgl() || v > today()) { toast('Pilih tanggal dari 7 hari terakhir sampai hari ini', true); e.target.value = tanggalPilihan(); return; }
-    S.tgl = v; render();
+    S.tgl = v; S.lpid = null; render();
   });
   document.addEventListener('input', function (e) {
     if (e.target.id === 'in-keg-m') { S.kegM = e.target.value; return; }
     if (e.target.id === 'in-keg-l') { S.kegL = e.target.value; return; }
+    if (e.target.id === 'in-proyek-l') { if (S.lpid && namaLembur(S.lpid) !== e.target.value) S.lpid = null; renderPickL(true); return; }
     if (e.target.id !== 'in-proyek') return;
     if (S.pid && namaProyek(S.pid) !== e.target.value) S.pid = null;
     renderPick(true);
   });
-  document.addEventListener('focusin', function (e) { if (e.target.id === 'in-proyek') { e.target.select(); renderPick(true); } });
-  document.addEventListener('click', function (e) { if (!e.target.closest('#pick') && e.target.id !== 'in-proyek') renderPick(false); });
+  document.addEventListener('focusin', function (e) { if (e.target.id === 'in-proyek') { e.target.select(); renderPick(true); } if (e.target.id === 'in-proyek-l') { e.target.select(); renderPickL(true); } });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('#pick') && e.target.id !== 'in-proyek') renderPick(false);
+    if (!e.target.closest('#pick-l') && e.target.id !== 'in-proyek-l') {
+      renderPickL(false);
+      var il = $('#in-proyek-l'); if (il && !S.lpid) { S.lpid = proyekLemburBawaan(S.r.absensi.filter(function (a) { return a.tanggal === tanggalPilihan(); })); il.value = namaLembur(S.lpid); }   // batal mengetik: kembali ke pilihan semula
+    }
+  });
 
   $('#f-login').addEventListener('submit', function (e) {
     e.preventDefault();
