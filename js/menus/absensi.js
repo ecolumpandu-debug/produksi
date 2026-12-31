@@ -185,16 +185,21 @@ async function renderLembur() {
 }
 function bukaLemburAbs(id) {
     const x = id ? abs.baris.find(b => String(b.id) === String(id)) : null; if (id && !x) return;
-    const infoUbah = x ? `<div class="bg-gray-50 border rounded p-2 text-sm mb-3"><b>${escAbs(namaTukangAbs(x.Tukang_ID))}</b> · ${tglPanjangAbs(x.Tanggal)}<br>${escAbs(namaProyekAbs(x.Project_ID))}</div>` : '';
+    const infoUbah = x ? `<div class="bg-gray-50 border rounded p-2 text-sm mb-3"><b>${escAbs(namaTukangAbs(x.Tukang_ID))}</b> · ${tglPanjangAbs(x.Tanggal)}</div>` : '';
     bukaModalAbs({ judul: x ? 'Ubah Lembur' : 'Tambah / Ganti Lembur',
-        isi: infoUbah + (x ? '' : labelAbs('Tukang', pilihTukangAbs('')) + labelAbs('Tanggal', `<input type="date" id="abf-tgl" value="${hariIniAbs()}" class="${KELAS_INPUT_ABS}">`) + kolomProyekAbs('')) +
-            labelAbs('Jam lembur', `<input type="number" id="abf-jam" min="0.5" max="12" step="0.5" value="${x ? x.Jam : ''}" class="${KELAS_INPUT_ABS}">`) + labelAbs('Kegiatan', `<textarea id="abf-keg" rows="2" maxlength="200" class="${KELAS_INPUT_ABS}">${escAbs(x ? x.Kegiatan : '')}</textarea>`) + (x ? '' : '<p class="text-xs text-gray-500">Jika lembur tukang di hari dan proyek yang sama sudah ada, jamnya diganti.</p>'),
+        isi: infoUbah + (x ? kolomProyekAbs(x.Project_ID) : labelAbs('Tukang', pilihTukangAbs('')) + labelAbs('Tanggal', `<input type="date" id="abf-tgl" value="${hariIniAbs()}" class="${KELAS_INPUT_ABS}">`) + kolomProyekAbs('')) +
+            labelAbs('Jam lembur', `<input type="number" id="abf-jam" min="0.5" max="12" step="0.5" value="${x ? x.Jam : ''}" class="${KELAS_INPUT_ABS}">`) + labelAbs('Kegiatan', `<textarea id="abf-keg" rows="2" maxlength="200" class="${KELAS_INPUT_ABS}">${escAbs(x ? x.Kegiatan : '')}</textarea>`) + (x ? '<p class="text-xs text-gray-500">Mengganti proyek hanya memindahkan lembur ini. Hari kerja dan gaji harian tidak berubah.</p>' : '<p class="text-xs text-gray-500">Jika lembur tukang di hari dan proyek yang sama sudah ada, jamnya diganti.</p>'),
         simpan: async () => {
             const jam = parseFloat(nilaiAbs('abf-jam')), keg = nilaiAbs('abf-keg').trim();
             if (!(jam >= 0.5 && jam <= 12) || Math.round(jam * 2) !== jam * 2) throw new Error('Jam lembur 0,5 sampai 12 (kelipatan 0,5)');
             if (keg.length < 3) throw new Error('Kegiatan harus diisi');
             let r;
-            if (x) r = await sbKlien().from('Lembur_Tukang').update({ Jam: jam, Kegiatan: keg }).eq('id', x.id);
+            if (x) {
+                const pid = nilaiAbs('abf-pid');
+                if (!pid) throw new Error('Pilih proyek dari daftar yang muncul saat mengetik');
+                r = await sbKlien().from('Lembur_Tukang').update({ Project_ID: pid, Jam: jam, Kegiatan: keg }).eq('id', x.id);
+                if (r.error) throw new Error(pesanDbAbs(r.error, 'Lembur tukang ini di proyek tujuan pada tanggal tersebut sudah ada. Ubah atau hapus salah satunya dulu.'));
+            }
             else {
                 const v = { Tukang_ID: nilaiAbs('abf-tukang'), Tanggal: nilaiAbs('abf-tgl'), Project_ID: nilaiAbs('abf-pid'), Jam: jam, Kegiatan: keg };
                 if (!v.Project_ID) throw new Error('Pilih proyek dari daftar yang muncul saat mengetik');
