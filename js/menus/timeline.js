@@ -41,7 +41,7 @@ function ringkasTahapanTl(projTimeline) {
 
 // Reminder: sisa hari menuju target Packing (tanggal terakhir tahap Packing yang diisi).
 function reminderPackingTl(item, ringkas, hariIni) {
-    if (item.Status === 'Selesai' || item.Status === 'Komplain') return { teks: '', sub: '', kelas: '' };   // Packing sudah lewat
+    if (['Selesai', 'Komplain'].indexOf(normStatusTl(item.Status)) !== -1) return { teks: '', sub: '', kelas: '' };   // Packing sudah lewat
     const pk = ringkas[KODE_PACKING_TL];
     if (!pk) return { teks: '-', sub: 'Packing belum dijadwalkan', kelas: 'text-gray-400' };
     const sisa = selisihHariTl(hariIni, pk.selesai), sub = 'Target ' + fmtTglTl(pk.selesai);
@@ -65,10 +65,14 @@ const picAdaTl = id => !!id && picListTl.some(p => p.PIC_ID === id);
 // ---------- Filter PIC (semua kategori) + halaman ----------
 const BARIS_HAL_TL = 10;
 let filterPicTl = '', halamanTl = 1;   // filterPicTl: '' = semua, '__none' = tanpa PIC borongan, selain itu PIC_ID borongan
-// Dua tab: Project Running (Perencanaan RAP, Sedang Produksi, Instalasi, Komplain) dan Project Selesai (Status = Selesai di Daftar Project). Draft dan Batal (lama) tidak tampil.
+// Lima tab, sama seperti Daftar Project: Project Masuk (Draft, Perencanaan RAP, status kosong), Running Project (Sedang Produksi), Instalasi, Komplain, Project Selesai (Selesai).
+// Nama status lama (Perencanaan, Sedang Berjalan, Batal) tetap dikenali sebagai nama baru.
+const TAB_TL = [['masuk', 'Project Masuk', 'fa-inbox', 'Belum ada project yang masuk.'], ['running', 'Running Project', 'fa-spinner', 'Belum ada project yang sedang produksi.'], ['instalasi', 'Instalasi', 'fa-tools', 'Belum ada project yang sedang instalasi.'],
+    ['komplain', 'Komplain', 'fa-exclamation-triangle', 'Tidak ada project berstatus komplain.'], ['selesai', 'Project Selesai', 'fa-check-circle', 'Belum ada project yang selesai.']];
+const normStatusTl = st => ({ 'Perencanaan': 'Perencanaan RAP', 'Sedang Berjalan': 'Sedang Produksi', 'Batal': 'Selesai' }[st] || st || '');
 let tabTl = 'running';
-const projectDiTimelineTl = () => currentProjectData.filter(p => p.Status !== 'Draft' && p.Status !== 'Batal');
-const tabProjectTl = p => p.Status === 'Selesai' ? 'selesai' : 'running';
+const projectDiTimelineTl = () => currentProjectData.slice();
+const tabProjectTl = p => { const n = normStatusTl(p.Status); return n === 'Sedang Produksi' ? 'running' : n === 'Instalasi' ? 'instalasi' : n === 'Komplain' ? 'komplain' : n === 'Selesai' ? 'selesai' : 'masuk'; };
 // Urutan FIFO menurut jadwal: project yang jadwalnya mulai paling dulu di atas; yang belum punya jadwal paling bawah (lalu urut Project_ID).
 // Kunci: tanggal mulai tahap paling awal, lalu tanggal selesai tahap paling akhir, lalu Project_ID.
 function urutJadwalTl(daftar) {
@@ -90,8 +94,8 @@ const projectAktifTl = () => urutJadwalTl(projectDiTimelineTl().filter(p => tabP
 function renderTabTl() {
     const el = document.getElementById('tab-timeline'); if (!el) return;
     const semua = projectDiTimelineTl(), n = t => semua.filter(p => tabProjectTl(p) === t).length;
-    el.innerHTML = [['running', 'Project Running', 'fa-spinner'], ['selesai', 'Project Selesai', 'fa-check-circle']].map(([t, nama, ikon]) =>
-        `<button type="button" data-tab="${t}" onclick="pilihTabTl('${t}')" class="tab-tl px-4 py-2 rounded-t-lg border border-b-0 text-sm font-bold ${t === tabTl ? 'bg-teal-600 text-white border-teal-600 tab-aktif' : 'bg-white text-gray-600 hover:bg-gray-100'}"><i class="fas ${ikon} mr-1.5"></i>${nama} <span class="jml-tab ml-1 px-1.5 rounded-full text-xs ${t === tabTl ? 'bg-white text-teal-700' : 'bg-gray-200 text-gray-700'}">${n(t)}</span></button>`).join('');
+    el.innerHTML = TAB_TL.map(([t, nama, ikon]) =>
+        `<button type="button" data-tab="${t}" onclick="pilihTabTl('${t}')" class="tab-tl whitespace-nowrap px-4 py-2 rounded-t-lg border border-b-0 text-sm font-bold ${t === tabTl ? 'bg-teal-600 text-white border-teal-600 tab-aktif' : 'bg-white text-gray-600 hover:bg-gray-100'}"><i class="fas ${ikon} mr-1.5"></i>${nama} <span class="jml-tab ml-1 px-1.5 rounded-full text-xs ${t === tabTl ? 'bg-white text-teal-700' : 'bg-gray-200 text-gray-700'}">${n(t)}</span></button>`).join('');
 }
 function pilihTabTl(t) { if (t === tabTl) return; tabTl = t; halamanTl = 1; renderTabTl(); isiDropdownPicTl(); renderTableTimeline(true); const c = document.getElementById('table-container'); if (c) c.scrollTop = 0; }
 function projectTampilTl() {
@@ -164,7 +168,7 @@ async function renderMenuTimeline() {
                 </div>
             </div>
         </div>
-        <div id="tab-timeline" class="flex gap-1 no-print"></div>
+        <div id="tab-timeline" class="flex gap-1 no-print overflow-x-auto"></div>
         <div class="overflow-auto bg-white rounded-lg shadow border border-gray-200 relative print-area" id="table-container" style="max-height: 65vh;">
             <table class="text-left timeline-table bg-white" id="tabel-timeline" style="table-layout:fixed; width:100%;">
                 <colgroup id="table-cols"></colgroup>
@@ -346,10 +350,11 @@ function hapusTahapTl(pId, kode) {
 
 // Status otomatis: mengikuti kegiatan yang dijadwalkan pada HARI INI (atau tahap terakhir yang sudah dilewati)
 function statusTahapTl(item, projTimeline, targetDateStr) {
-    let label = (item.Status || "MENUNGGU").toUpperCase();
-    let warna = item.Status === "Selesai" ? "bg-lime-400 text-black" : item.Status === "Komplain" ? "bg-red-100 text-red-700" : "bg-gray-100 text-gray-500";
-    // tahap otomatis dari jadwal hanya untuk project yang masih di jalur produksi (nama lama Perencanaan / Sedang Berjalan tetap dikenali)
-    if (["Perencanaan RAP", "Sedang Produksi", "Instalasi", "Perencanaan", "Sedang Berjalan"].indexOf(item.Status) !== -1 && projTimeline.length > 0) {
+    const st = normStatusTl(item.Status);
+    let label = (st || "MENUNGGU").toUpperCase();
+    let warna = st === "Selesai" ? "bg-lime-400 text-black" : st === "Komplain" ? "bg-red-100 text-red-700" : "bg-gray-100 text-gray-500";
+    // tahap otomatis dari jadwal hanya untuk project yang masih di jalur produksi
+    if (["Perencanaan RAP", "Sedang Produksi", "Instalasi"].indexOf(st) !== -1 && projTimeline.length > 0) {
         const todayTime = new Date(targetDateStr).getTime();
         let latestStageCode = 0, isOngoing = false;
         projTimeline.forEach(t => {
@@ -441,7 +446,7 @@ function renderTableTimeline(pertahankanPosisi) {
     renderPaginasiTl(semuaTampil.length, (halamanTl - 1) * BARIS_HAL_TL + 1, (halamanTl - 1) * BARIS_HAL_TL + activeProjects.length, jmlHal);
 
     if(activeProjects.length === 0) {
-        bodyHtml = `<tr><td colspan="${5 + timelineDates.length}" class="p-6 text-center text-gray-500 italic">${filterPicTl ? 'Tidak ada project untuk PIC ini.' : (tabTl === 'selesai' ? 'Belum ada project yang selesai.' : 'Belum ada project yang sedang berjalan.')}</td></tr>`;
+        bodyHtml = `<tr><td colspan="${5 + timelineDates.length}" class="p-6 text-center text-gray-500 italic">${filterPicTl ? 'Tidak ada project untuk PIC ini.' : TAB_TL.find(x => x[0] === tabTl)[3]}</td></tr>`;
     } else {
         activeProjects.forEach(item => {
             const projTimeline = rawTimelineData.filter(t => t.Project_ID === item.Project_ID);
