@@ -5,17 +5,22 @@
 // state milik menu ini
 let rawDashboardData = [], filteredDashboardData = [];
 let currentPageProj = 1;
-// Daftar Project dipisah 3 tab berdasarkan status: Masuk (Draft/Perencanaan/kosong), Running (Sedang Berjalan), Selesai (Selesai/Batal).
-const TAB_PROJ = [['masuk', 'Project Masuk'], ['running', 'Running Project'], ['selesai', 'Project Selesai']];
+// Status project: Draft, Perencanaan RAP, Sedang Produksi, Instalasi, Selesai, Komplain.
+// Daftar Project dipisah 5 tab: Masuk (Draft/Perencanaan RAP/kosong), Running (Sedang Produksi), Instalasi, Komplain, Selesai.
+// Nama status lama (Perencanaan, Sedang Berjalan, Batal) tetap dikenali dan ditampilkan sebagai nama baru, supaya data lama aman sebelum SQL migrasi dijalankan.
+const STATUS_PROJ = ['Draft', 'Perencanaan RAP', 'Sedang Produksi', 'Instalasi', 'Selesai', 'Komplain'];
+const normStatusProj = st => ({ 'Perencanaan': 'Perencanaan RAP', 'Sedang Berjalan': 'Sedang Produksi', 'Batal': 'Selesai' }[st] || st || '');
+const WARNA_STATUS_PROJ = { 'Perencanaan RAP': 'bg-violet-100 text-violet-700', 'Sedang Produksi': 'bg-blue-100 text-blue-700', 'Instalasi': 'bg-amber-100 text-amber-800', 'Selesai': 'bg-green-100 text-green-700', 'Komplain': 'bg-red-100 text-red-700' };
+const TAB_PROJ = [['masuk', 'Project Masuk'], ['running', 'Running Project'], ['instalasi', 'Instalasi'], ['komplain', 'Komplain'], ['selesai', 'Project Selesai']];
 let tabProj = 'running';
-const tabStatusProj = st => st === 'Sedang Berjalan' ? 'running' : (st === 'Selesai' || st === 'Batal') ? 'selesai' : 'masuk';
+const tabStatusProj = st => { const n = normStatusProj(st); return n === 'Sedang Produksi' ? 'running' : n === 'Instalasi' ? 'instalasi' : n === 'Komplain' ? 'komplain' : n === 'Selesai' ? 'selesai' : 'masuk'; };
 const KELAS_TAB_PROJ_AKTIF = 'border-indigo-600 text-indigo-700 bg-indigo-50', KELAS_TAB_PROJ_BIASA = 'border-transparent text-gray-500 hover:text-gray-700';
 function htmlTabProject() {
-    return `<div class="flex gap-1 border-b mb-3" id="tab-project">${TAB_PROJ.map(([k, n]) => `<button type="button" data-tab="${k}" onclick="pilihTabProject('${k}')" class="tab-project px-4 py-2 text-sm font-semibold border-b-2 -mb-px rounded-t ${k === tabProj ? KELAS_TAB_PROJ_AKTIF : KELAS_TAB_PROJ_BIASA}">${n} <span class="text-xs font-normal opacity-70">(${rawDashboardData.filter(p => tabStatusProj(p.Status || '') === k).length})</span></button>`).join('')}</div>`;
+    return `<div class="flex gap-1 border-b mb-3 overflow-x-auto" id="tab-project">${TAB_PROJ.map(([k, n]) => `<button type="button" data-tab="${k}" onclick="pilihTabProject('${k}')" class="tab-project whitespace-nowrap px-4 py-2 text-sm font-semibold border-b-2 -mb-px rounded-t ${k === tabProj ? KELAS_TAB_PROJ_AKTIF : KELAS_TAB_PROJ_BIASA}">${n} <span class="text-xs font-normal opacity-70">(${rawDashboardData.filter(p => tabStatusProj(p.Status || '') === k).length})</span></button>`).join('')}</div>`;
 }
 function pilihTabProject(k) {
     tabProj = k;
-    document.querySelectorAll('.tab-project').forEach(b => { b.className = 'tab-project px-4 py-2 text-sm font-semibold border-b-2 -mb-px rounded-t ' + (b.dataset.tab === k ? KELAS_TAB_PROJ_AKTIF : KELAS_TAB_PROJ_BIASA); });
+    document.querySelectorAll('.tab-project').forEach(b => { b.className = 'tab-project whitespace-nowrap px-4 py-2 text-sm font-semibold border-b-2 -mb-px rounded-t ' + (b.dataset.tab === k ? KELAS_TAB_PROJ_AKTIF : KELAS_TAB_PROJ_BIASA); });
     cariProjectList();
 }
 const ROWS_PROJ = 10;
@@ -54,8 +59,8 @@ function renderTbodyProject() {
     if(slice.length === 0) html = `<tr><td colspan="8" class="p-6 text-center text-gray-500 italic">${rawDashboardData.length && !(document.getElementById('search-project') || {}).value ? 'Tidak ada project di tab ini.' : 'Project tidak ditemukan.'}</td></tr>`; 
     else {
         slice.forEach(r => {
-            let sc = r.Status === "Sedang Berjalan" ? "bg-blue-100 text-blue-700" : (r.Status === "Selesai" ? "bg-green-100 text-green-700" : (r.Status === "Batal" ? "bg-red-100 text-red-700" : "bg-gray-200 text-gray-700"));
-            html += `<tr class="border-b hover:bg-indigo-50 text-sm"><td class="p-3 font-semibold text-gray-600">${r.Project_ID}</td><td class="p-3"><div class="font-bold text-indigo-700 text-base mb-0.5"><i class="fas fa-user-tag text-gray-400 mr-1 text-xs"></i> ${escPrj(r.Nama_PIC_Klien || '-')}</div><div class="text-xs text-gray-500">Proyek: ${escPrj(r.Nama_Project)} | Brand: ${escPrj(r.Brand || '-')}${picNamaProject(r.PIC_ID) ? ' | PIC: ' + escPrj(picNamaProject(r.PIC_ID)) : ''}</div></td><td class="p-3 whitespace-nowrap text-gray-600 tgl-po">${String(r.Tanggal_Mulai || '').split('T')[0].split('-').reverse().join('-') || '-'}</td><td class="p-3 text-right font-medium text-gray-700">Rp ${Number(r.Total_Awal || 0).toLocaleString('id-ID')}</td><td class="p-3 text-right font-medium text-emerald-700">Rp ${Number(r.Alokasi_Stok || 0).toLocaleString('id-ID')}</td><td class="p-3 text-right font-bold text-indigo-700 border-l border-gray-200 bg-indigo-50/30">Rp ${Number(r.Total_Final || 0).toLocaleString('id-ID')}</td><td class="p-3 text-center"><span class="${sc} px-2 py-1 rounded text-xs font-bold shadow-sm">${r.Status}</span></td><td class="p-3 text-center whitespace-nowrap"><button class="btn-detail-project bg-blue-500 text-white px-2 py-1.5 rounded text-xs mx-0.5" title="Lihat detail" data-id="${escPrj(r.Project_ID)}" onclick="bukaDetailProject(this.dataset.id)"><i class="fas fa-eye"></i></button><button onclick="openModalProject(true, '${r.Project_ID}')" class="bg-yellow-500 text-white px-2 py-1.5 rounded text-xs mx-0.5"><i class="fas fa-edit"></i></button><button onclick="hapusProject(${r.rowIndex})" class="bg-red-500 text-white px-2 py-1.5 rounded text-xs mx-0.5"><i class="fas fa-trash"></i></button></td></tr>`;
+            const sc = WARNA_STATUS_PROJ[normStatusProj(r.Status)] || "bg-gray-200 text-gray-700";
+            html += `<tr class="border-b hover:bg-indigo-50 text-sm"><td class="p-3 font-semibold text-gray-600">${r.Project_ID}</td><td class="p-3"><div class="font-bold text-indigo-700 text-base mb-0.5"><i class="fas fa-user-tag text-gray-400 mr-1 text-xs"></i> ${escPrj(r.Nama_PIC_Klien || '-')}</div><div class="text-xs text-gray-500">Proyek: ${escPrj(r.Nama_Project)} | Brand: ${escPrj(r.Brand || '-')}${picNamaProject(r.PIC_ID) ? ' | PIC: ' + escPrj(picNamaProject(r.PIC_ID)) : ''}</div></td><td class="p-3 whitespace-nowrap text-gray-600 tgl-po">${String(r.Tanggal_Mulai || '').split('T')[0].split('-').reverse().join('-') || '-'}</td><td class="p-3 text-right font-medium text-gray-700">Rp ${Number(r.Total_Awal || 0).toLocaleString('id-ID')}</td><td class="p-3 text-right font-medium text-emerald-700">Rp ${Number(r.Alokasi_Stok || 0).toLocaleString('id-ID')}</td><td class="p-3 text-right font-bold text-indigo-700 border-l border-gray-200 bg-indigo-50/30">Rp ${Number(r.Total_Final || 0).toLocaleString('id-ID')}</td><td class="p-3 text-center"><span class="${sc} px-2 py-1 rounded text-xs font-bold shadow-sm">${escPrj(normStatusProj(r.Status) || '-')}</span></td><td class="p-3 text-center whitespace-nowrap"><button class="btn-detail-project bg-blue-500 text-white px-2 py-1.5 rounded text-xs mx-0.5" title="Lihat detail" data-id="${escPrj(r.Project_ID)}" onclick="bukaDetailProject(this.dataset.id)"><i class="fas fa-eye"></i></button><button onclick="openModalProject(true, '${r.Project_ID}')" class="bg-yellow-500 text-white px-2 py-1.5 rounded text-xs mx-0.5"><i class="fas fa-edit"></i></button><button onclick="hapusProject(${r.rowIndex})" class="bg-red-500 text-white px-2 py-1.5 rounded text-xs mx-0.5"><i class="fas fa-trash"></i></button></td></tr>`;
         });
     }
     tbody.innerHTML = html;
@@ -90,7 +95,7 @@ function openModalProject(isEdit, pId) {
         document.getElementById('p-rowIndex').value = d.rowIndex; document.getElementById('p-id').value = d.Project_ID; 
         document.getElementById('p-brand').value = d.Brand; document.getElementById('p-pic').value = d.Nama_PIC_Klien; 
         document.getElementById('p-kontak').value = d.Kontak_Klien; document.getElementById('p-nama').value = d.Nama_Project; 
-        document.getElementById('p-alamat').value = d.Alamat_Project; document.getElementById('p-status').value = d.Status || "Draft";
+        document.getElementById('p-alamat').value = d.Alamat_Project; document.getElementById('p-status').value = normStatusProj(d.Status) || "Draft";
         pilihPicProject(d.PIC_ID || '');
         try { document.getElementById('p-mulai').value = (d.Tanggal_Mulai||'').split('T')[0]; document.getElementById('p-selesai').value = (d.Tanggal_Target||'').split('T')[0]; } catch(e){}
     } else {
@@ -158,7 +163,7 @@ function bukaDetailProject(pId) {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6">
             <div><div class="text-xs font-bold text-teal-700 uppercase mb-1">Data Project</div>
                 ${baris('Brand', escPrj(r.Brand || '-'))}${baris('Kontak Klien (WA)', r.Kontak_Klien ? escPrj(r.Kontak_Klien) + (waUrl ? ` <a href="${waUrl}" target="_blank" rel="noopener" class="text-green-600 text-xs ml-1"><i class="fab fa-whatsapp"></i> Chat</a>` : '') : '-')}
-                ${baris('Alamat Project', escPrj(r.Alamat_Project || '-'))}${baris('Tanggal PO', tgl(r.Tanggal_Mulai))}${baris('Target Selesai', tgl(r.Tanggal_Target))}${baris('Status', escPrj(r.Status || '-'))}</div>
+                ${baris('Alamat Project', escPrj(r.Alamat_Project || '-'))}${baris('Tanggal PO', tgl(r.Tanggal_Mulai))}${baris('Target Selesai', tgl(r.Tanggal_Target))}${baris('Status', escPrj(normStatusProj(r.Status) || '-'))}</div>
             <div><div class="text-xs font-bold text-teal-700 uppercase mb-1 mt-3 md:mt-0">PIC</div>${picHtml}
                 <div class="text-xs font-bold text-teal-700 uppercase mb-1 mt-3">Nilai</div>
                 ${baris('RAP Awal', rp(r.Total_Awal))}${baris('Alokasi Stok', rp(r.Alokasi_Stok))}${baris('Final', rp(r.Total_Final))}</div>
@@ -190,7 +195,7 @@ function bukaDetailProject(pId) {
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                 <div><label class="block text-sm text-gray-600 mb-1">Mulai</label><input type="date" id="p-mulai" class="w-full border p-2 rounded focus:outline-blue-500"></div>
                 <div><label class="block text-sm text-gray-600 mb-1">Selesai</label><input type="date" id="p-selesai" class="w-full border p-2 rounded focus:outline-blue-500"></div>
-                <div><label class="block text-sm text-gray-600 mb-1">Status</label><select id="p-status" class="w-full border p-2 rounded focus:outline-blue-500 bg-white"><option>Draft</option><option>Perencanaan</option><option>Sedang Berjalan</option><option>Selesai</option><option>Batal</option></select></div>
+                <div><label class="block text-sm text-gray-600 mb-1">Status</label><select id="p-status" class="w-full border p-2 rounded focus:outline-blue-500 bg-white"><option>Draft</option><option>Perencanaan RAP</option><option>Sedang Produksi</option><option>Instalasi</option><option>Selesai</option><option>Komplain</option></select></div>
             </div>
             <div class="flex justify-end gap-2 border-t pt-4">
                 <button onclick="closeModal('modal-Project')" class="bg-gray-400 hover:bg-gray-500 text-white px-4 py-2 rounded shadow">Batal</button>
