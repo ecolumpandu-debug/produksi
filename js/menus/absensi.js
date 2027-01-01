@@ -27,7 +27,9 @@ const labelProyekAbs = klienAbs;
 const KELAS_INPUT_ABS = 'w-full border p-2 rounded focus:outline-indigo-500 bg-white text-sm';
 let abs = { tukang: [], proyek: [], usaha: { Nama_Usaha: 'PT. Ecolum Pandu Aluvia', Alamat_Usaha: '' }, f: null, g: null, rk: null, baris: [], slip: null, rekapHtml: '', laporanHtml: '', pjDaftar: [], simpanFn: null };
 // pilihan khusus untuk pekerjaan di workshop (bukan proyek); kodenya sama dengan yang dipakai database
-const PROYEK_WORKSHOP_ABS = { Project_ID: 'WORKSHOP', Nama_Project: 'Workshop', Nama_PIC_Klien: '', Status: 'Perencanaan' };
+// Status project yang dianggap aktif (tidak diberi keterangan status di daftar proyek). Nama lama Perencanaan / Sedang Berjalan tetap dikenali.
+const STATUS_AKTIF_ABS = ['Perencanaan RAP', 'Sedang Produksi', 'Instalasi', 'Komplain', 'Perencanaan', 'Sedang Berjalan'];
+const PROYEK_WORKSHOP_ABS = { Project_ID: 'WORKSHOP', Nama_Project: 'Workshop', Nama_PIC_Klien: '', Status: 'Sedang Produksi' };
 const tukangAbs = id => abs.tukang.find(t => t.Tukang_ID === id);
 const proyekAbs = id => abs.proyek.find(p => p.Project_ID === id);
 const namaTukangAbs = id => (tukangAbs(id) || { Nama_Lengkap: '(dihapus)' }).Nama_Lengkap;
@@ -103,7 +105,7 @@ function cariProyekAbs(ketik, semua) {
     const q = semua ? '' : inp.value.trim().toLowerCase();
     if (ketik) { const sama = abs.proyek.filter(p => labelProyekAbs(p).toLowerCase() === q); hid.value = sama.length === 1 ? sama[0].Project_ID : ''; }
     const h = abs.proyek.filter(p => !q || (labelProyekAbs(p) + ' ' + p.Project_ID).toLowerCase().includes(q)).slice(0, 30);
-    box.innerHTML = h.length ? h.map(p => `<button type="button" data-id="${escAbs(p.Project_ID)}" onmousedown="pilihProyekAbs(this.dataset.id)" class="block w-full text-left px-3 py-2 text-sm hover:bg-indigo-50 border-b">${escAbs(labelProyekAbs(p))}${['Perencanaan', 'Sedang Berjalan'].includes(p.Status) ? '' : ` <span class="text-xs text-gray-400">(${escAbs(p.Status || '-')})</span>`}</button>`).join('') : '<div class="px-3 py-2 text-sm text-gray-500">Proyek tidak ditemukan di Daftar Project</div>';
+    box.innerHTML = h.length ? h.map(p => `<button type="button" data-id="${escAbs(p.Project_ID)}" onmousedown="pilihProyekAbs(this.dataset.id)" class="block w-full text-left px-3 py-2 text-sm hover:bg-indigo-50 border-b">${escAbs(labelProyekAbs(p))}${STATUS_AKTIF_ABS.includes(p.Status) ? '' : ` <span class="text-xs text-gray-400">(${escAbs(p.Status || '-')})</span>`}</button>`).join('') : '<div class="px-3 py-2 text-sm text-gray-500">Proyek tidak ditemukan di Daftar Project</div>';
     box.classList.remove('hidden');
 }
 function pilihProyekAbs(id) { const p = proyekAbs(id); if (!p) return; document.getElementById('abf-pq').value = labelProyekAbs(p); document.getElementById('abf-pid').value = id; tutupProyekAbs(); }
