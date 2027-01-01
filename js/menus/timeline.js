@@ -41,7 +41,7 @@ function ringkasTahapanTl(projTimeline) {
 
 // Reminder: sisa hari menuju target Packing (tanggal terakhir tahap Packing yang diisi).
 function reminderPackingTl(item, ringkas, hariIni) {
-    if (item.Status === 'Selesai') return { teks: '', sub: '', kelas: '' };
+    if (item.Status === 'Selesai' || item.Status === 'Komplain') return { teks: '', sub: '', kelas: '' };   // Packing sudah lewat
     const pk = ringkas[KODE_PACKING_TL];
     if (!pk) return { teks: '-', sub: 'Packing belum dijadwalkan', kelas: 'text-gray-400' };
     const sisa = selisihHariTl(hariIni, pk.selesai), sub = 'Target ' + fmtTglTl(pk.selesai);
@@ -65,7 +65,7 @@ const picAdaTl = id => !!id && picListTl.some(p => p.PIC_ID === id);
 // ---------- Filter PIC (semua kategori) + halaman ----------
 const BARIS_HAL_TL = 10;
 let filterPicTl = '', halamanTl = 1;   // filterPicTl: '' = semua, '__none' = tanpa PIC borongan, selain itu PIC_ID borongan
-// Dua tab: Project Running (Perencanaan / Sedang Berjalan) dan Project Selesai (Status = Selesai di Daftar Project). Draft dan Batal tidak tampil.
+// Dua tab: Project Running (Perencanaan RAP, Sedang Produksi, Instalasi, Komplain) dan Project Selesai (Status = Selesai di Daftar Project). Draft dan Batal (lama) tidak tampil.
 let tabTl = 'running';
 const projectDiTimelineTl = () => currentProjectData.filter(p => p.Status !== 'Draft' && p.Status !== 'Batal');
 const tabProjectTl = p => p.Status === 'Selesai' ? 'selesai' : 'running';
@@ -347,8 +347,9 @@ function hapusTahapTl(pId, kode) {
 // Status otomatis: mengikuti kegiatan yang dijadwalkan pada HARI INI (atau tahap terakhir yang sudah dilewati)
 function statusTahapTl(item, projTimeline, targetDateStr) {
     let label = (item.Status || "MENUNGGU").toUpperCase();
-    let warna = item.Status === "Selesai" ? "bg-lime-400 text-black" : "bg-gray-100 text-gray-500";
-    if ((item.Status === "Sedang Berjalan" || item.Status === "Perencanaan") && projTimeline.length > 0) {
+    let warna = item.Status === "Selesai" ? "bg-lime-400 text-black" : item.Status === "Komplain" ? "bg-red-100 text-red-700" : "bg-gray-100 text-gray-500";
+    // tahap otomatis dari jadwal hanya untuk project yang masih di jalur produksi (nama lama Perencanaan / Sedang Berjalan tetap dikenali)
+    if (["Perencanaan RAP", "Sedang Produksi", "Instalasi", "Perencanaan", "Sedang Berjalan"].indexOf(item.Status) !== -1 && projTimeline.length > 0) {
         const todayTime = new Date(targetDateStr).getTime();
         let latestStageCode = 0, isOngoing = false;
         projTimeline.forEach(t => {
